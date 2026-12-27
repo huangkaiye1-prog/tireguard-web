@@ -1,0 +1,2903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>胎压云监 · 车队实时监控平台</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
+<script id="echartsLib" src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.6.0/echarts.min.js" integrity="sha384-pPi0zxBAoDu6+JXW/C68UZLvBUUtU+7zonhif43rqj7pxsGyqyqzcian2Rj37Rss" crossorigin="anonymous"></script>
+<style>
+/* ================= 设计 token：沥青 + 公路标线 ================= */
+:root{
+  --ink:#14171B;
+  --asphalt:#F5F6F8;
+  --panel:#FFFFFF;
+  --panel-2:#F7F9FB;
+  --panel-3:#E9ECF0;
+  --line:#E1E5EA;
+  --line-soft:#EDF0F3;
+  --paper:#171A1E;
+  --muted:#5B646D;
+  --muted-2:#8B939C;
+  --mark:#A9760C;
+  --mark-bg:#F2C252;
+  --mark-dim:#E0C98C;
+  --ok:#2E8B62;
+  --warn:#E8833A;
+  --warn-deep:#A65F12;
+  --danger:#C13A2C;
+  --info:#3D7EA6;
+  --font-body:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --font-num:"Barlow Condensed","Noto Sans SC",sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--asphalt);
+  color:var(--paper);
+  font-family:var(--font-body);
+  font-size:13px;
+  -webkit-font-smoothing:antialiased;
+  min-width:1120px;
+}
+button,select,input{font-family:inherit;font-size:inherit;color:inherit;}
+
+body::after{
+  content:"";
+  position:fixed;left:0;right:0;bottom:0;height:6px;
+  background:repeating-linear-gradient(90deg,var(--mark-dim) 0 26px,transparent 26px 52px);
+  opacity:.55;pointer-events:none;z-index:1;
+}
+
+/* ================= 左侧 rail ================= */
+.rail{
+  position:fixed;top:0;left:0;bottom:0;width:216px;
+  background:var(--panel);
+  border-right:1px solid var(--line);
+  padding:22px 0 18px;
+  display:flex;flex-direction:column;gap:26px;
+  z-index:12;
+}
+.brand{display:flex;align-items:center;gap:10px;padding:0 18px 18px;border-bottom:1px solid var(--line-soft);}
+.brand .mark{
+  width:26px;height:26px;flex:none;border-radius:2px;
+  background:var(--mark-bg);
+  position:relative;
+}
+.brand .mark::after{
+  content:"";position:absolute;inset:5px 5px auto 5px;height:3px;background:var(--ink);
+  box-shadow:0 7px 0 var(--ink),0 14px 0 var(--ink);
+}
+.brand strong{display:block;font-size:16px;letter-spacing:.08em;line-height:1.2;}
+.brand em{display:block;font-family:var(--font-num);font-style:normal;font-size:10px;letter-spacing:.22em;color:var(--muted-2);margin-top:3px;}
+
+nav{display:flex;flex-direction:column;gap:2px;padding:0 10px;}
+nav a{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 10px;border-radius:3px;
+  color:var(--muted);text-decoration:none;
+  font-size:13px;letter-spacing:.02em;
+  border-left:2px solid transparent;
+  transition:color .16s,background .16s,border-color .16s;
+}
+nav a:hover{color:var(--paper);background:var(--panel-2);}
+nav a.active{color:var(--paper);background:#FFF8E6;border-left-color:var(--mark);}
+nav a svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;}
+nav a .badge{
+  margin-left:auto;font-family:var(--font-num);font-size:12px;
+  background:var(--danger);color:#fff;padding:0 5px;border-radius:2px;line-height:16px;
+}
+
+.rail-foot{
+  margin-top:auto;padding:0 18px;color:var(--muted-2);font-size:11px;line-height:1.9;
+}
+.rail-foot .live{display:flex;align-items:center;gap:7px;color:var(--ok);}
+.pulse{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.35;transform:scale(.75);}}
+
+/* ================= 主区域 ================= */
+.stage{margin-left:216px;padding:0 26px 60px;min-height:100vh;}
+.topbar{
+  position:sticky;top:0;z-index:10;
+  display:flex;align-items:center;gap:16px;
+  padding:18px 0 14px;
+  background:linear-gradient(var(--asphalt) 74%,rgba(245,246,248,0));
+  border-bottom:1px solid var(--line-soft);
+}
+.topbar h1{margin:0;font-size:20px;font-weight:500;letter-spacing:.06em;}
+.tag-sim{
+  font-size:10px;letter-spacing:.14em;padding:2px 6px;border:1px solid var(--mark-dim);
+  color:var(--mark);background:#FFF8E6;border-radius:2px;vertical-align:2px;
+  cursor:pointer;user-select:none;
+}
+#dsBadge.live{color:var(--ok);border-color:#A9CEC0;background:#EEF7F2;}
+#dsBadge.err{color:var(--danger);border-color:#E0B6B0;background:#FBEFED;}
+#dsBadge.wait{color:var(--mark);border-color:var(--mark-dim);background:#FDF5E4;}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.sel{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);}
+.sel select{
+  background:var(--panel-2);border:1px solid var(--line);border-radius:3px;
+  padding:6px 8px;font-size:12px;color:var(--paper);outline:none;cursor:pointer;
+}
+.sel select:focus{border-color:var(--mark);}
+.ghost{
+  background:transparent;border:1px solid var(--line);border-radius:3px;
+  padding:6px 11px;font-size:12px;color:var(--muted);cursor:pointer;
+  display:inline-flex;align-items:center;gap:7px;
+  transition:border-color .16s,color .16s;
+}
+.ghost:hover{border-color:var(--mark);color:var(--paper);}
+.ghost.on{color:var(--ok);border-color:#A9D8C4;}
+.ghost.on .pulse{background:var(--ok);}
+.clock{text-align:right;min-width:88px;}
+.clock b{display:block;font-family:var(--font-num);font-size:20px;font-weight:600;letter-spacing:.06em;line-height:1;}
+.clock span{font-size:10px;color:var(--muted-2);}
+
+/* ================= 通用面板 ================= */
+.panel{
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  padding:16px 18px 18px;
+}
+.panel-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+.panel-head h2{margin:0;font-size:14px;font-weight:500;letter-spacing:.05em;}
+.panel-head h3{margin:0;font-size:13px;font-weight:500;letter-spacing:.05em;color:var(--paper);}
+.panel-head .note{margin-left:auto;font-size:11px;color:var(--muted-2);}
+.panel-head .note b{font-family:var(--font-num);font-size:13px;color:var(--muted);}
+
+/* ================= KPI 条 ================= */
+.kpis{
+  display:grid;grid-template-columns:repeat(4,1fr);
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  margin-bottom:16px;overflow:hidden;
+}
+.kpi{padding:16px 20px 14px;border-right:1px solid var(--line-soft);position:relative;}
+.kpi:last-child{border-right:none;}
+.kpi .lb{font-size:11px;letter-spacing:.14em;color:var(--muted-2);text-transform:uppercase;}
+.kpi .val{font-family:var(--font-num);font-size:38px;font-weight:600;line-height:1.05;letter-spacing:.02em;margin-top:8px;}
+.kpi .val small{font-size:13px;font-weight:400;color:var(--muted);margin-left:4px;letter-spacing:0;}
+.kpi .bar{height:2px;background:var(--panel-3);margin-top:10px;position:relative;overflow:hidden;}
+.kpi .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--mark);}
+.kpi.danger .val{color:var(--danger);}
+.kpi.danger .bar i{background:var(--danger);}
+.kpi.warn .val{color:var(--warn-deep);}
+.kpi.ok .val{color:var(--ok);}
+
+/* ================= 车辆列表 ================= */
+.row-grid{
+  display:grid;
+  grid-template-columns:128px minmax(220px,1.4fr) 76px 82px minmax(160px,1fr) 84px 164px 110px 46px;
+  gap:12px;align-items:center;
+}
+.thead{
+  font-size:11px;letter-spacing:.1em;color:var(--muted-2);
+  padding:0 8px 9px;border-bottom:1px solid var(--line);
+}
+.trow{
+  padding:11px 8px;border-bottom:1px solid var(--line-soft);
+  transition:background .14s;
+  cursor:pointer;
+}
+.trow:hover{background:#F1F5F9;}
+.trow:last-child{border-bottom:none;}
+
+.plate{
+  display:inline-flex;align-items:center;gap:0;
+  background:var(--mark-bg);color:#1A1B1E;
+  font-family:var(--font-num);font-size:16px;font-weight:700;letter-spacing:.06em;
+  padding:2px 6px;border-radius:2px;line-height:1.25;
+}
+.plate.mute{background:#E7EAEE;color:#5B646D;}
+.sub-plate{display:block;font-size:11px;color:var(--muted-2);margin-top:5px;letter-spacing:.02em;}
+
+/* 多胎微型卡（自动换行） */
+.tcell{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:4px;}
+.tcell .ct{
+  background:var(--panel-2);border:1px solid var(--line);
+  border-left:2px solid var(--ok);
+  border-radius:2px;padding:2px 4px 3px;line-height:1;
+}
+.tcell .ct.lv2{border-left-color:var(--warn);}
+.tcell .ct.lv3{border-left-color:var(--danger);}
+.tcell .ct.off{border-left-color:var(--muted-2);opacity:.6;}
+.tcell .ct .tp{display:block;font-size:10px;color:var(--muted-2);letter-spacing:.04em;}
+.tcell .ct .pv{display:block;font-family:var(--font-num);font-size:14px;font-weight:600;color:var(--paper);}
+.tcell .ct .tv{display:block;font-family:var(--font-num);font-size:10px;color:var(--muted);margin-top:1px;}
+
+.metric{font-family:var(--font-num);font-size:17px;font-weight:500;color:var(--paper);}
+.metric small{font-size:10px;color:var(--muted-2);margin-left:2px;font-family:var(--font-body);}
+
+.road .name{font-size:12.5px;color:var(--paper);}
+.road .meta{font-size:11px;color:var(--muted-2);margin-top:4px;font-family:var(--font-num);letter-spacing:.03em;}
+.driver .nm{font-size:12.5px;color:var(--paper);}
+.driver .tel{font-family:var(--font-num);font-size:12px;color:var(--mark);letter-spacing:.06em;margin-top:2px;}
+.driver .co{font-size:11px;color:var(--muted-2);margin-top:3px;}
+
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;padding:3px 8px;border-radius:2px;letter-spacing:.04em;
+}
+.pill.ok{background:#EAF6F0;color:#1F7A54;border:1px solid #C9E6D7;}
+.pill.warn{background:#FDF3E5;color:var(--warn-deep);border:1px solid #F0D9B8;}
+.pill.danger{background:#FCEDEB;color:#B03325;border:1px solid #F2CDC8;}
+.pill.info{background:#EAF2F9;color:#2F6FB5;border:1px solid #C9DDEB;}
+.pill.off{background:#F2F4F6;color:var(--muted);border:1px solid var(--line);}
+.pill.risk-low{background:#F2F4F6;color:var(--muted);border:1px solid var(--line);}
+.pill.risk-mid{background:#FDF3E5;color:var(--warn-deep);border:1px solid #F0D9B8;}
+.pill.risk-high{background:#FCEDEB;color:#B03325;border:1px solid #F2CDC8;}
+
+.status-cell{display:flex;flex-direction:column;gap:5px;align-items:flex-start;}
+
+.link-btn{
+  background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;
+  padding:4px 0;border-bottom:1px solid transparent;
+}
+.link-btn:hover{color:var(--mark);border-bottom-color:var(--mark-dim);}
+
+.table-wrap{overflow-x:auto;}
+
+/* ================= 图表排布 ================= */
+.chart-row{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));
+  gap:16px;margin-top:16px;
+}
+.chart{width:100%;min-height:300px;}
+
+/* ================= 车辆详情 ================= */
+.vhead{
+  display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  padding:18px 22px;margin-bottom:16px;
+  position:relative;
+}
+.vhead::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:var(--mark);
+}
+.back{
+  color:var(--muted);text-decoration:none;font-size:12px;
+  border-bottom:1px solid transparent;padding-bottom:1px;
+}
+.back:hover{color:var(--paper);border-bottom-color:var(--line);}
+.vhead .plate{font-size:24px;padding:3px 10px;letter-spacing:.08em;}
+.vhead .vinfo{display:flex;flex-direction:column;gap:4px;}
+.vhead .vinfo b{font-size:14px;font-weight:500;}
+.vhead .vinfo span{font-size:11.5px;color:var(--muted-2);}
+.vhead .vstat{margin-left:auto;display:flex;align-items:center;gap:14px;}
+.vhead .vstat .upd{font-size:11px;color:var(--muted-2);font-family:var(--font-num);letter-spacing:.04em;}
+
+.vbody{display:grid;grid-template-columns:minmax(360px,1.1fr) minmax(300px,1fr);gap:16px;}
+
+.tool-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:14px;}
+.tool-row .sel{font-size:12px;}
+.tool-row .sel select{padding:6px 10px;}
+
+/* 轮胎大卡 */
+.bigwheels{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;}
+.bw{
+  background:var(--panel-2);border:1px solid var(--line);border-top:3px solid var(--ok);
+  border-radius:3px;padding:12px 14px 14px;
+}
+.bw.lv2{border-top-color:var(--warn);}
+.bw.lv3{border-top-color:var(--danger);}
+.bw.off{border-top-color:var(--muted-2);}
+.bw .pos{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);letter-spacing:.12em;}
+.bw .pos em{font-family:var(--font-num);font-style:normal;color:var(--muted-2);letter-spacing:.08em;font-size:10.5px;}
+.bw .brandline{font-size:10.5px;color:var(--muted-2);margin-top:3px;}
+.bw .bigp{font-family:var(--font-num);font-size:34px;font-weight:600;line-height:1.1;margin-top:8px;letter-spacing:.02em;}
+.bw .bigp small{font-size:11px;font-family:var(--font-body);font-weight:400;color:var(--muted);margin-left:3px;}
+.bw .bigt{font-family:var(--font-num);font-size:15px;color:var(--muted);margin-top:1px;letter-spacing:.03em;}
+.bw .bigt small{font-size:10px;font-family:var(--font-body);margin-left:2px;}
+.bw .gauge{position:relative;height:4px;background:var(--panel-3);border-radius:1px;margin-top:12px;}
+.bw .gauge .band{position:absolute;top:0;bottom:0;background:rgba(46,139,98,.16);}
+.bw .gauge .dot{position:absolute;top:-2px;width:3px;height:8px;background:var(--ink);border-radius:1px;transform:translateX(-1px);}
+.bw .wear{margin-top:8px;font-size:10.5px;color:var(--muted-2);}
+
+/* 指标表 */
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:0;}
+.mt{padding:13px 4px 13px 0;border-bottom:1px solid var(--line-soft);}
+.mt:last-child{border-bottom:none;}
+.mt .k{font-size:11px;color:var(--muted-2);letter-spacing:.08em;}
+.mt .v{font-family:var(--font-num);font-size:22px;font-weight:500;margin-top:5px;}
+.mt .v small{font-size:11px;font-family:var(--font-body);color:var(--muted-2);margin-left:3px;font-weight:400;}
+.mt.wide{grid-column:1 / -1;}
+
+/* 报警中心 */
+.filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.chip{
+  background:var(--panel-2);border:1px solid var(--line);border-radius:2px;
+  padding:5px 11px;font-size:12px;color:var(--muted);cursor:pointer;
+}
+.chip:hover{border-color:var(--mark);color:var(--ink);}
+.chip.on{background:var(--mark-bg);border-color:var(--mark-bg);color:#1A1B1E;}
+.chip .cnt{font-family:var(--font-num);margin-left:5px;opacity:.7;}
+
+.alarm-grid{
+  display:grid;
+  grid-template-columns:88px 130px 124px 60px 92px 92px 74px 84px minmax(100px,1fr);
+  gap:12px;align-items:center;
+}
+.alarm-type .note{display:block;font-size:10.5px;color:var(--muted-2);margin-top:2px;}
+
+/* 车队档案 */
+.fleet-grid{
+  display:grid;
+  grid-template-columns:128px 116px 118px 96px 126px minmax(110px,1fr) 150px 76px 84px 46px;
+  gap:12px;align-items:center;
+}
+.mono{font-family:var(--font-num);font-size:13px;letter-spacing:.04em;color:var(--muted);}
+
+.empty{
+  padding:42px 0;text-align:center;color:var(--muted-2);font-size:12.5px;
+  line-height:2;
+}
+
+/* ================= 阈值弹窗 ================= */
+.mask{
+  position:fixed;inset:0;background:rgba(20,26,33,.42);
+  display:none;align-items:center;justify-content:center;z-index:40;
+}
+.mask.show{display:flex;}
+.modal{
+  width:440px;background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  padding:22px 24px 20px;
+}
+.modal h3{margin:0 0 4px;font-size:15px;font-weight:500;letter-spacing:.05em;}
+.modal p{margin:0 0 18px;font-size:11.5px;color:var(--muted-2);line-height:1.7;}
+.field{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-soft);}
+.field label{flex:1;font-size:12.5px;color:var(--muted);}
+.field input{
+  width:82px;background:var(--panel-2);border:1px solid var(--line);border-radius:2px;
+  padding:6px 8px;font-family:var(--font-num);font-size:14px;color:var(--paper);outline:none;text-align:right;
+}
+.field input:focus{border-color:var(--mark);}
+.field .unit{font-size:11px;color:var(--muted-2);width:34px;}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;}
+.btn{
+  border:1px solid var(--line);background:transparent;color:var(--paper);
+  padding:8px 16px;border-radius:2px;font-size:12.5px;cursor:pointer;
+}
+.btn:hover{border-color:var(--mark);}
+.btn.primary{background:var(--mark-bg);border-color:var(--mark-bg);color:#1A1B1E;font-weight:500;}
+.btn.primary:hover{background:#F0C257;}
+
+/* ================= 页脚 ================= */
+.page-foot{
+  margin-top:26px;padding-top:14px;border-top:1px solid var(--line-soft);
+  display:flex;gap:16px;color:var(--muted-2);font-size:11px;
+}
+
+.chart-fail{
+  display:flex;align-items:center;justify-content:center;min-height:300px;
+  color:var(--muted-2);font-size:12.5px;border:1px dashed var(--line);border-radius:3px;
+}
+#updLabel{display:block;font-size:10px;color:var(--ok);font-family:var(--font-num);letter-spacing:.05em;margin-top:3px;}
+#updLabel.paused{color:var(--danger);}
+.ghost.paused{color:var(--danger);border-color:#F2CDC8;}
+
+:focus-visible{outline:2px solid var(--mark);outline-offset:2px;}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important;}}
+
+/* ================= 登录 / 注册 ================= */
+#auth{
+  position:fixed;inset:0;z-index:60;background:var(--asphalt);
+  display:flex;align-items:center;justify-content:center;
+  padding:40px 24px;overflow:auto;
+}
+body.authed #auth{display:none;}
+body:not(.authed) .rail, body:not(.authed) .stage, body:not(.authed) .mask{display:none;}
+
+.auth-wrap{display:flex;align-items:center;gap:64px;max-width:980px;width:100%;}
+.auth-brand{flex:1;min-width:0;}
+.auth-brand .logo{display:flex;align-items:center;gap:12px;}
+.auth-brand .logo .mark{width:40px;height:40px;border-radius:3px;background:var(--mark-bg);position:relative;flex:none;}
+.auth-brand .logo .mark::after{content:"";position:absolute;inset:9px 9px auto 9px;height:4px;background:var(--ink);box-shadow:0 8px 0 var(--ink),0 16px 0 var(--ink);}
+.auth-brand .logo strong{font-size:27px;letter-spacing:.1em;display:block;line-height:1.15;}
+.auth-brand .logo em{display:block;font-family:var(--font-num);font-style:normal;font-size:11px;letter-spacing:.3em;color:var(--muted-2);margin-top:3px;}
+.auth-brand p{margin:22px 0 0;font-size:13.5px;color:var(--muted);letter-spacing:.04em;line-height:1.8;}
+.auth-brand ul{list-style:none;padding:0;margin:28px 0 0;display:flex;flex-direction:column;gap:14px;}
+.auth-brand li{display:flex;gap:10px;font-size:12.5px;color:var(--muted);line-height:1.7;}
+.auth-brand li b{color:var(--paper);font-weight:500;}
+.auth-brand li i{width:5px;height:5px;margin-top:8px;flex:none;background:var(--mark-bg);border-radius:50%;}
+.auth-brand .rule{margin-top:32px;height:6px;background:repeating-linear-gradient(90deg,var(--mark-dim) 0 20px,transparent 20px 40px);opacity:.55;}
+
+.auth-card{width:400px;flex:none;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:24px 28px 22px;box-shadow:0 20px 46px rgba(20,26,33,.07);}
+.auth-card h2{margin:0 0 5px;font-size:17px;font-weight:500;letter-spacing:.05em;}
+.auth-card .tip{margin:0 0 18px;font-size:11.5px;color:var(--muted-2);line-height:1.7;}
+.auth-tabs{display:flex;margin-bottom:20px;border-bottom:1px solid var(--line);}
+.auth-tabs button{flex:1;background:none;border:none;padding:0 0 10px;font-size:12.5px;color:var(--muted);cursor:pointer;position:relative;}
+.auth-tabs button.on{color:var(--paper);font-weight:500;}
+.auth-tabs button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:-1px;height:2px;background:var(--mark-bg);}
+.afield{margin-bottom:13px;min-width:0;}
+.afield label{display:block;font-size:11px;letter-spacing:.08em;color:var(--muted-2);margin-bottom:6px;}
+.afield input,.afield select{width:100%;background:var(--panel-2);border:1px solid var(--line);border-radius:3px;padding:9px 11px;font-size:13px;outline:none;transition:border-color .16s,background .16s;}
+.afield input:focus,.afield select:focus{border-color:var(--mark);background:#fff;}
+.arow{display:flex;gap:10px;}
+.arow .afield{flex:1;}
+.abtn{width:100%;background:var(--mark-bg);border:none;border-radius:3px;padding:11px 0;font-size:13.5px;font-weight:500;letter-spacing:.06em;color:#1A1B1E;cursor:pointer;}
+.abtn:hover{background:#F0C257;}
+.aerr{display:none;background:#FCEDEB;border:1px solid #F2CDC8;color:#B03325;font-size:12px;padding:7px 10px;border-radius:3px;margin-bottom:12px;line-height:1.6;}
+.aok{display:none;background:#EAF6F0;border:1px solid #C9E6D7;color:#1F7A54;font-size:12px;padding:7px 10px;border-radius:3px;margin-bottom:12px;line-height:1.6;}
+.ademo{margin-top:16px;padding-top:13px;border-top:1px dashed var(--line);font-size:11.5px;line-height:2;color:var(--muted-2);}
+.ademo b{color:var(--mark);font-weight:500;}
+.ademo .fill{background:none;border:none;color:var(--mark);cursor:pointer;font-size:11.5px;padding:0 0 0 6px;border-bottom:1px solid var(--mark-dim);}
+.aswitch{text-align:center;margin-top:12px;font-size:12px;color:var(--muted-2);}
+.aswitch button{background:none;border:none;color:var(--mark);font-size:12px;cursor:pointer;padding:0;border-bottom:1px solid var(--mark-dim);}
+
+/* 顶栏身份 */
+.who{display:flex;align-items:center;gap:9px;padding-left:13px;border-left:1px solid var(--line);}
+.avatar{width:27px;height:27px;border-radius:50%;background:#FFF8E6;border:1px solid var(--mark-dim);color:var(--mark);display:flex;align-items:center;justify-content:center;font-family:var(--font-num);font-size:14px;font-weight:600;flex:none;}
+.who .nm{font-size:12px;line-height:1.25;color:var(--paper);}
+.who .rl{font-size:10px;letter-spacing:.08em;color:var(--muted-2);}
+.who .out{background:none;border:none;color:var(--muted-2);font-size:11px;cursor:pointer;padding:3px 0 3px 4px;border-bottom:1px solid transparent;}
+.who .out:hover{color:var(--danger);border-bottom-color:var(--danger);}
+
+/* 个人版车辆卡 */
+.mycards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;}
+.mycard{background:var(--panel-2);border:1px solid var(--line);border-top:3px solid var(--ok);border-radius:3px;padding:14px 16px 13px;}
+.mycard.lv2{border-top-color:var(--warn);}
+.mycard.lv3{border-top-color:var(--danger);}
+.mycard .hd{display:flex;align-items:center;gap:10px;}
+.mycard .hd .plate{font-size:17px;}
+.mycard .hd .pill{margin-left:auto;}
+.mycard .trailer{font-size:11px;color:var(--muted-2);margin-top:6px;}
+.mycard .wc{margin-top:12px;}
+.mycard .line{display:flex;gap:16px;flex-wrap:wrap;margin-top:11px;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);}
+.mycard .line span b{font-family:var(--font-num);font-size:14px;color:var(--paper);margin:0 2px;font-weight:500;}
+.mycard .acts{display:flex;gap:14px;margin-top:10px;align-items:center;}
+
+/* 后台视图 */
+.admin-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px;}
+.okbox{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:15px 18px;}
+.okbox .lb{font-size:11px;letter-spacing:.1em;color:var(--muted-2);}
+.okbox .vv{font-family:var(--font-num);font-size:30px;font-weight:600;margin-top:7px;line-height:1.1;}
+.okbox .vv small{font-size:12px;font-family:var(--font-body);color:var(--muted);font-weight:400;margin-left:3px;}
+.okbox .sub{font-size:11px;color:var(--muted-2);margin-top:7px;}
+.appr-grid{display:grid;grid-template-columns:1.35fr 96px 1.1fr 88px 100px 100px 176px;gap:12px;align-items:center;}
+.acc-grid{display:grid;grid-template-columns:1fr 100px 110px 1.3fr 88px 100px 108px;gap:12px;align-items:center;}
+.act-btn{background:var(--panel-2);border:1px solid var(--line);border-radius:2px;padding:4px 9px;font-size:11.5px;color:var(--muted);cursor:pointer;margin-right:5px;}
+.act-btn:hover{border-color:var(--mark);color:var(--paper);}
+.act-btn.pri{background:#FFF8E6;border-color:var(--mark-dim);color:var(--mark);}
+.act-btn.err:hover{border-color:var(--danger);color:var(--danger);}
+.act-btn:disabled{opacity:.4;cursor:default;}
+.act-btn:disabled:hover{border-color:var(--line);color:var(--muted);}
+
+.modal.wide{width:580px;}
+.modal h3{margin-bottom:14px;}
+.modal .afield label{font-size:11px;}
+
+/* 窄视口：登录页只留表单 */
+@media (max-width:900px){
+  .auth-brand{display:none;}
+  .auth-wrap{justify-content:center;}
+}
+@media (max-width:520px){
+  .auth-card{width:100%;padding:20px 18px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= 登录 / 注册 ================= -->
+<div id="auth">
+  <div class="auth-wrap">
+    <div class="auth-brand">
+      <div class="logo">
+        <span class="mark"></span>
+        <div>
+          <strong>胎压云监</strong>
+          <em>TPMS MONITOR</em>
+        </div>
+      </div>
+      <p>车队胎压、胎温、地表温度与当地气压，一路实时盯紧。</p>
+      <ul>
+        <li><i></i><span><b>个人用户</b>　绑定自己的车，看读数、收报警、管轮胎</span></li>
+        <li><i></i><span><b>商家用户</b>　整车队监控、司机档案、报表导出</span></li>
+        <li><i></i><span><b>平台后台</b>　商家审核、账号治理、全局阈值</span></li>
+      </ul>
+      <div class="rule"></div>
+    </div>
+
+    <div class="auth-card">
+      <div class="auth-tabs" id="authTabs">
+        <button data-tab="personal" class="on">个人用户</button>
+        <button data-tab="merchant">商家用户</button>
+        <button data-tab="admin">平台后台</button>
+      </div>
+
+      <!-- 登录 -->
+      <div id="loginPane">
+        <h2 id="loginTitle">个人用户登录</h2>
+        <p class="tip" id="loginTip">用手机号登录，查看绑定在你名下的车辆。</p>
+        <div class="aerr" id="loginErr"></div>
+        <div class="aok" id="loginOk"></div>
+        <form id="loginForm" autocomplete="off">
+          <div class="afield"><label for="lgUser">账号</label><input id="lgUser" type="text" placeholder="手机号 / 商家账号 / 管理员账号"></div>
+          <div class="afield"><label for="lgPwd">密码</label><input id="lgPwd" type="password" placeholder="请输入密码"></div>
+          <button class="abtn" type="submit">登录</button>
+        </form>
+        <div class="ademo" id="demoBox"></div>
+        <div class="aswitch">还没有账号？<button id="toReg">立即注册</button></div>
+      </div>
+
+      <!-- 注册 -->
+      <div id="regPane" style="display:none;">
+        <h2>注册新账号</h2>
+        <p class="tip">个人账号即注册即用；商家账号需平台审核通过后开通。</p>
+        <div class="aerr" id="regErr"></div>
+        <div class="aok" id="regOk"></div>
+        <form id="regForm" autocomplete="off">
+          <div class="afield"><label for="rgRole">账号类型</label>
+            <select id="rgRole">
+              <option value="personal">个人用户（车主 / 司机）</option>
+              <option value="merchant">商家用户（物流公司）</option>
+            </select>
+          </div>
+          <div class="afield"><label for="rgName" id="rgNameLb">姓名</label><input id="rgName" type="text" placeholder="真实姓名"></div>
+          <div class="afield"><label for="rgPhone">手机号</label><input id="rgPhone" type="text" placeholder="11 位手机号"></div>
+          <div class="afield" id="rgCoWrap" style="display:none;"><label for="rgCompany">物流公司名称</label><input id="rgCompany" type="text" placeholder="如 蜀通物流"></div>
+          <div class="afield"><label for="rgUser">登录账号</label><input id="rgUser" type="text" placeholder="字母或数字，用于登录"></div>
+          <div class="arow">
+            <div class="afield"><label for="rgPwd">密码</label><input id="rgPwd" type="password" placeholder="至少 6 位"></div>
+            <div class="afield"><label for="rgPwd2">确认密码</label><input id="rgPwd2" type="password" placeholder="再次输入"></div>
+          </div>
+          <button class="abtn" type="submit">提交注册</button>
+        </form>
+        <div class="aswitch">已有账号？<button id="toLogin">返回登录</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 侧栏 ================= -->
+<aside class="rail">
+  <div class="brand">
+    <span class="mark"></span>
+    <div>
+      <strong>胎压云监</strong>
+      <em>TPMS MONITOR</em>
+    </div>
+  </div>
+  <nav id="nav"></nav>
+  <div class="rail-foot">
+    <div class="live"><span class="pulse"></span>数据链路正常</div>
+    <div id="railRole">未登录</div>
+    <div style="margin-top:6px;color:#A7AEB6;">v0.4 · 双轨数据源</div>
+  </div>
+</aside>
+
+<!-- ================= 主舞台 ================= -->
+<main class="stage">
+  <header class="topbar">
+    <h1 id="pageTitle">总览监控</h1>
+    <span class="tag-sim" id="dsBadge" title="点击可切换数据源">模拟数据</span>
+    <div class="tb-right">
+      <label class="sel" id="companyWrap">物流公司
+        <select id="companyFilter"></select>
+      </label>
+      <button class="ghost on" id="liveBtn"><span class="pulse"></span><span id="liveTxt">实时刷新 · 开</span></button>
+      <button class="ghost" id="thBtn">报警阈值</button>
+      <div class="clock"><b id="clock">--:--:--</b><span id="dateLabel"></span><span id="updLabel">更新 --:--:--</span></div>
+      <div class="who" id="whoBox"></div>
+    </div>
+  </header>
+
+  <div id="view"></div>
+
+  <div class="page-foot">
+    <span>胎压云监 · TPMS 车队实时监控平台</span>
+    <span id="footSrc">页面数据由本地模拟引擎生成，用于界面与交互演示</span>
+    <span id="footTime"></span>
+  </div>
+</main>
+
+<!-- ================= 阈值弹窗 ================= -->
+<div class="mask" id="mask">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="thTitle">
+    <h3 id="thTitle">报警阈值设置</h3>
+    <p>阈值调整后立即用于全车队状态判定，保存在本机浏览器缓存中。</p>
+    <div class="field"><label for="thLow">胎压下限</label><input id="thLow" type="number" step="0.1"><span class="unit">bar</span></div>
+    <div class="field"><label for="thHigh">胎压上限</label><input id="thHigh" type="number" step="0.1"><span class="unit">bar</span></div>
+    <div class="field"><label for="thTemp">胎温上限</label><input id="thTemp" type="number" step="1"><span class="unit">℃</span></div>
+    <div class="field"><label for="thEarth">地表温度上限</label><input id="thEarth" type="number" step="1"><span class="unit">℃</span></div>
+    <div class="field"><label for="thAirLow">当地气压下限</label><input id="thAirLow" type="number" step="0.1"><span class="unit">kPa</span></div>
+    <div class="field"><label for="thAirHigh">当地气压上限</label><input id="thAirHigh" type="number" step="0.1"><span class="unit">kPa</span></div>
+    <div class="modal-foot">
+      <button class="btn" id="thCancel">取消</button>
+      <button class="btn primary" id="thSave">保存阈值</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 添加车辆 ================= -->
+<div class="mask" id="addMask">
+  <div class="modal wide" role="dialog" aria-modal="true">
+    <h3>添加车辆</h3>
+    <p>车牌与轮胎信息填好后接入，轮位按 左1、右1、左2、右2 …… 自动编号。</p>
+    <div class="aerr" id="acErr"></div>
+    <div class="arow">
+      <div class="afield"><label for="acPlate">车牌</label><input id="acPlate" placeholder="如 川A·3F55"></div>
+      <div class="afield"><label for="acTrailer">挂车</label><input id="acTrailer" placeholder="如 川A·Z921挂"></div>
+    </div>
+    <div class="arow">
+      <div class="afield"><label for="acModel">车型</label><input id="acModel" placeholder="如 解放 J6P 6×4"></div>
+      <div class="afield"><label for="acCount">轮胎数量</label><select id="acCount"></select></div>
+    </div>
+    <div class="arow">
+      <div class="afield"><label for="acBrand">轮胎品牌</label><select id="acBrand"></select></div>
+      <div class="afield"><label for="acSpec">规格型号</label><select id="acSpec"></select></div>
+    </div>
+    <div class="arow">
+      <div class="afield"><label for="acDriver">司机姓名</label><input id="acDriver" placeholder="车主本人"></div>
+      <div class="afield"><label for="acPhone">司机电话</label><input id="acPhone" placeholder="11 位手机号"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="acCancel">取消</button>
+      <button class="btn primary" id="acSave">保存并接入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   0. 基础工具
+   ========================================================= */
+var $ = function(s,r){ return (r||document).querySelector(s); };
+var $$ = function(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+function rnd(a,b){ return a + Math.random()*(b-a); }
+function clamp(v,a,b){ return Math.min(b,Math.max(a,v)); }
+function pad(n){ return n<10 ? '0'+n : ''+n; }
+function hhmm(d){ return pad(d.getHours())+':'+pad(d.getMinutes()); }
+function hhmmss(d){ return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
+function fixed(v,n){ return Number(v).toFixed(n===undefined?2:n); }
+function avgNum(arr){ if(!arr.length) return 0; return arr.reduce(function(a,b){return a+b;},0)/arr.length; }
+
+/* 隐私脱敏：两字名 郭*；三字及以上首字 + 中间打码(字数/2 向下取整) + 末字，如 张*国、欧**阳 */
+function maskName(n){
+  if(!n) return n;
+  n = String(n);
+  var L = n.length;
+  if(L <= 1) return n;
+  if(L === 2) return n[0] + '*';
+  var mask = Math.min(Math.floor(L/2), L - 2);
+  return n[0] + '*'.repeat(mask) + n[L-1];
+}
+function maskPhone(p){
+  var d = String(p||'').replace(/\D/g,'');
+  if(d.length===11) return d.slice(0,3)+'****'+d.slice(7);
+  return p;
+}
+
+/* =========================================================
+   1. 静态字典
+   ========================================================= */
+/* 轮胎品牌字典：tier 0 高端 / 1 中端 / 2 经济，用于爆胎风险测算 */
+var TIRE_BRANDS = [
+  { name:'米其林',   tier:0, models:['315/80R22.5','12R22.5','295/80R22.5'] },
+  { name:'普利司通', tier:0, models:['11R22.5','315/80R22.5','12R22.5'] },
+  { name:'固特异',   tier:1, models:['11R22.5','295/80R22.5'] },
+  { name:'马牌',     tier:0, models:['315/80R22.5','12R22.5'] },
+  { name:'邓禄普',   tier:1, models:['11R22.5','12R22.5'] },
+  { name:'佳通',     tier:1, models:['11R22.5','295/80R22.5'] },
+  { name:'玲珑',     tier:2, models:['11R22.5','12R22.5'] },
+  { name:'朝阳',     tier:2, models:['11R22.5','295/80R22.5'] },
+  { name:'三角',     tier:2, models:['11R22.5','12R22.5'] },
+  { name:'双钱',     tier:1, models:['12R22.5','11R22.5'] }
+];
+var TIRE_COUNT_OPTIONS = [4,6,8,10,12];
+
+/* 轮位编号：左1、右1、左2、右2 …… */
+function positions(n){
+  var arr = [];
+  for(var i=1;i<=Math.ceil(n/2);i++){
+    arr.push('左'+i);
+    if(arr.length<n) arr.push('右'+i);
+  }
+  return arr;
+}
+
+/* 趋势图多轮位配色，按序号循环 */
+var WCOLOR = ['#C08A0E','#2F6FB5','#2E8B62','#7A5FA0','#E8833A','#3D7EA6','#6B7B4A','#8A5A44','#5B646D','#B4890F','#4C78A8','#9B59B6'];
+
+var ROUTES = [
+  {name:'成绵高速 · 绵阳段',   sp:82, air:95.2, earth:31.5},
+  {name:'京昆高速 · 广元段',   sp:74, air:93.6, earth:28.0},
+  {name:'成南高速 · 遂宁段',   sp:88, air:96.4, earth:34.2},
+  {name:'成都第二绕城 · 东段', sp:62, air:95.8, earth:27.4},
+  {name:'成雅高速 · 蒲江段',   sp:90, air:94.9, earth:30.6},
+  {name:'渝蓉高速 · 简阳段',   sp:85, air:96.0, earth:32.8},
+  {name:'成自泸高速 · 仁寿段', sp:79, air:95.1, earth:35.1},
+  {name:'都汶高速 · 映秀段',   sp:56, air:88.4, earth:23.5}
+];
+
+/* n: 轮胎数量；b: 品牌序号；age: 使用年限(年)；wear: 磨损百分比 */
+var SEED = [
+  {plate:'川A·8D72', trailer:'川A·K516挂', driver:'张建国', phone:'138 8123 4520', company:'蜀通物流',   model:'解放 J6P 6×4',    r:0,  n:10, b:0, age:2.1, wear:32, p:[8.62,8.58,8.71,8.66], t:[43,42,45,44], km:512},
+  {plate:'川A·6K31', trailer:'川A·L208挂', driver:'李文兵', phone:'159 2201 8873', company:'川运达货运', model:'东风天龙 KL',     r:2,  n:10, b:1, age:1.6, wear:24, p:[8.85,8.79,8.90,8.83], t:[46,47,48,46], km:388},
+  {plate:'川B·2M45', trailer:'川B·F731挂', driver:'王海涛', phone:'135 6678 1240', company:'蓉城冷链',   model:'重汽豪沃 T7',     r:1,  n:6,  b:2, age:3.4, wear:58, p:[8.42,8.38,6.82,8.45], t:[39,40,51,41], km:641},
+  {plate:'川A·D908', trailer:'川A·Q674挂', driver:'陈志强', phone:'186 5533 9071', company:'西南汽运',   model:'陕汽德龙 X3000',  r:3,  n:6,  b:3, age:2.8, wear:46, p:[11.42,9.05,8.96,9.02], t:[52,44,45,46], km:275},
+  {plate:'川C·7T62', trailer:'川C·J815挂', driver:'刘海峰', phone:'139 9087 5512', company:'天府快运',   model:'解放 JH6',        r:4,  n:10, b:4, age:3.9, wear:67, p:[8.91,8.87,8.94,8.88], t:[44,45,78.6,46], km:706},
+  {plate:'川A·9Q17', trailer:'川A·M320挂', driver:'赵德海', phone:'133 4412 6680', company:'蜀通物流',   model:'东风天锦 KR',     r:5,  n:4,  b:5, age:4.6, wear:74, p:[8.55,8.61,8.58,8.64], t:[41,42,43,42], km:433, link:false},
+  {plate:'川B·5X83', trailer:'川B·H947挂', driver:'吴明远', phone:'177 6621 3395', company:'川运达货运', model:'解放 J6P 6×4',    r:6,  n:10, b:6, age:2.4, wear:38, p:[8.70,8.66,8.74,8.69], t:[45,44,46,45], km:512},
+  {plate:'川D·4C19', trailer:'川D·N552挂', driver:'周国庆', phone:'182 7745 2218', company:'西南汽运',   model:'欧曼 GTL',        r:7,  n:6,  b:8, age:5.1, wear:82, p:[9.06,9.02,9.11,9.04], t:[47,46,48,47], km:286},
+  {plate:'川A·3H76', trailer:'川A·R093挂', driver:'何金生', phone:'180 3392 4471', company:'蓉城冷链',   model:'重汽豪沃 T7',     r:0,  n:4,  b:7, age:1.9, wear:29, p:[8.48,8.52,8.55,8.49], t:[40,41,39,40], km:221},
+  {plate:'川C·8B54', trailer:'川C·G673挂', driver:'马晓东', phone:'156 8870 5523', company:'天府快运',   model:'福田欧曼 EST',    r:2,  n:10, b:9, age:3.1, wear:52, p:[8.93,8.88,8.97,8.90], t:[49,48,50,48], km:838},
+  {plate:'川A·1P68', trailer:'川A·T441挂', driver:'邓文斌', phone:'188 2208 9916', company:'蜀通物流',   model:'解放 JH6',        r:4,  n:4,  b:5, age:2.7, wear:41, p:[8.61,8.66,8.72,8.64], t:[43,44,45,43], km:154},
+  {plate:'川B·7E95', trailer:'川B·W390挂', driver:'曹永福', phone:'132 6617 4480', company:'川运达货运', model:'东风天龙 KL',     r:5,  n:6,  b:6, age:4.2, wear:71, p:[8.38,8.44,8.41,8.47], t:[38,39,40,38], km:967},
+  {plate:'川D·6Y27', trailer:'川D·Z814挂', driver:'罗金山', phone:'187 9912 3357', company:'西南汽运',   model:'陕汽德龙 X3000',  r:6,  n:10, b:8, age:2.2, wear:35, p:[8.77,8.81,8.79,8.85], t:[46,45,47,46], km:302},
+  {plate:'川A·2F41', trailer:'川A·Y562挂', driver:'蒋明辉', phone:'139 5560 7721', company:'天府快运',   model:'福田欧曼 EST',    r:3,  n:10, b:7, age:1.5, wear:22, p:[8.56,8.53,8.60,8.58], t:[42,41,43,42], km:118}
+];
+
+var COMPANIES = [];
+SEED.forEach(function(s){ if(COMPANIES.indexOf(s.company)<0) COMPANIES.push(s.company); });
+
+/* =========================================================
+   2. 账号体系（本地存储演示版）
+   ========================================================= */
+var ACCOUNTS_KEY = 'tpms.accounts.v1';
+var MERCHANTS_KEY = 'tpms.merchants.v1';
+var SESSION_KEY = 'tpms.session.v1';
+var MYCARS_KEY = 'tpms.mycars.v1';
+
+function lsRead(k, def){
+  try{ var s = localStorage.getItem(k); return s ? JSON.parse(s) : def; }catch(e){ return def; }
+}
+function lsWrite(k, v){
+  try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){}
+}
+
+var DEFAULT_MERCHANTS = [
+  {id:'M1', name:'蜀通物流',   contact:'张建国', phone:'13881234520', status:'正常',   since:'2025-08-12', remark:'干线运输 · 12 台'},
+  {id:'M2', name:'川运达货运', contact:'李文兵', phone:'15922018873', status:'正常',   since:'2025-09-03', remark:'普货 + 冷链 · 8 台'},
+  {id:'M3', name:'蓉城冷链',   contact:'王海涛', phone:'13566781240', status:'正常',   since:'2025-10-21', remark:'冷链专线 · 6 台'},
+  {id:'M4', name:'西南汽运',   contact:'陈志强', phone:'18655339071', status:'正常',   since:'2026-01-08', remark:'砂石运输 · 9 台'},
+  {id:'M5', name:'天府快运',   contact:'刘海峰', phone:'13990875512', status:'正常',   since:'2026-03-17', remark:'城际快运 · 14 台'},
+  {id:'M6', name:'宏运通物流', contact:'赵德海', phone:'13344126680', status:'待审核', since:'2026-11-24', remark:'新提交入驻 · 待核验资质'}
+];
+
+var DEFAULT_ACCOUNTS = [
+  {id:'P1', role:'personal', name:'张建国', phone:'13881234520', user:'13881234520', pwd:'123456', vids:['V1'], status:'正常'},
+  {id:'P2', role:'personal', name:'王芳',   phone:'13800000002', user:'13800000002', pwd:'123456', vids:[], status:'正常'},
+  {id:'ACC-M1', role:'merchant', name:'蜀通物流',   phone:'13881234520', user:'shutong',    pwd:'123456', company:'蜀通物流',   status:'正常'},
+  {id:'ACC-M2', role:'merchant', name:'川运达货运', phone:'15922018873', user:'chuanyunda', pwd:'123456', company:'川运达货运', status:'正常'},
+  {id:'ACC-M3', role:'merchant', name:'蓉城冷链',   phone:'13566781240', user:'rongcheng',  pwd:'123456', company:'蓉城冷链',   status:'正常'},
+  {id:'ACC-M4', role:'merchant', name:'西南汽运',   phone:'18655339071', user:'xinan',      pwd:'123456', company:'西南汽运',   status:'正常'},
+  {id:'ACC-M5', role:'merchant', name:'天府快运',   phone:'13990875512', user:'tianfu',     pwd:'123456', company:'天府快运',   status:'正常'},
+  {id:'ACC-M6', role:'merchant', name:'宏运通物流', phone:'13344126680', user:'hongyun',    pwd:'123456', company:'宏运通物流', status:'待审核'},
+  {id:'A1', role:'admin', name:'平台运营', phone:'', user:'admin', pwd:'admin888', status:'正常'}
+];
+
+var accounts = lsRead(ACCOUNTS_KEY, null) || DEFAULT_ACCOUNTS.slice();
+var merchants = lsRead(MERCHANTS_KEY, null) || DEFAULT_MERCHANTS.slice();
+function saveAccounts(){ lsWrite(ACCOUNTS_KEY, accounts); }
+function saveMerchants(){ lsWrite(MERCHANTS_KEY, merchants); }
+function accountById(id){ return accounts.filter(function(a){ return a.id === id; })[0] || null; }
+function merchantOf(name){ return merchants.filter(function(m){ return m.name === name; })[0] || null; }
+function merchantState(name){
+  var m = merchantOf(name);
+  return m ? m.status : '正常';
+}
+
+var session = null;
+function makeSession(acc){
+  return { id:acc.id, role:acc.role, name:acc.name, user:acc.user,
+           company:acc.company || null, phone:acc.phone || '', vids:acc.vids || [] };
+}
+(function restoreSession(){
+  var s = lsRead(SESSION_KEY, null);
+  if(s && s.id){
+    var acc = accountById(s.id);
+    if(acc) session = makeSession(acc);
+  }
+})();
+
+/* =========================================================
+   3. 状态对象
+   ========================================================= */
+var STORE_KEY = 'tpms.store.v2';
+var state = {
+  route:'overview',
+  vehicleId:null,
+  alarmFilter:'all',
+  company:'all',
+  live:true,
+  thresholds:{ lowP:7.5, highP:10.5, highT:75, earthT:55, airLow:90, airHigh:103 }
+};
+try{
+  var saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+  if(saved){
+    if(saved.thresholds) state.thresholds = saved.thresholds;
+    if(typeof saved.live === 'boolean') state.live = saved.live;
+  }
+}catch(e){}
+function persist(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify({thresholds:state.thresholds, live:state.live})); }catch(e){}
+}
+
+/* =========================================================
+   3. 模拟数据引擎
+   ========================================================= */
+function genSeries(base, vol, n, dec){
+  var v = base, out = [];
+  for(var i=0;i<n;i++){
+    v = v + rnd(-vol, vol);
+    v = v*0.88 + base*0.12;
+    out.push(Number(v.toFixed(dec)));
+  }
+  out[n-1] = Number(base.toFixed(dec));
+  return out;
+}
+
+/* 按数量重建轮位、趋势与风险 */
+function rebuildTires(v, n){
+  var old = v.wheels || [];
+  var pos = positions(n);
+  var baseP = old.length ? avgNum(old.map(function(w){return w.baseP;})) : 8.6;
+  var baseT = old.length ? avgNum(old.map(function(w){return w.baseT;})) : 44;
+  v.wheels = pos.map(function(p, k){
+    var anchorP = old[k] ? old[k].baseP : clamp(baseP + rnd(-0.12,0.12), 7.6, 9.6);
+    var anchorT = old[k] ? old[k].baseT : clamp(baseT + rnd(-1.6,1.6), 36, 52);
+    return {
+      pos:p, baseP:Number(anchorP.toFixed(2)), baseT:Number(anchorT.toFixed(1)),
+      p:anchorP, t:anchorT, online:v.link !== false,
+      age:v.age, wear:clamp(v.wear + Math.round(rnd(-6,6)), 8, 95)
+    };
+  });
+  v.pTrend = v.wheels.map(function(w){ return genSeries(w.baseP, 0.055, 24, 2); });
+  v.tTrend = v.wheels.map(function(w){ return genSeries(w.baseT, 1.3, 24, 1); });
+  v.tireCount = n;
+}
+
+var vehicleSeq = 0;
+/* 统一的车辆构造：演示种子与个人新增车辆共用 */
+function makeVehicle(s){
+  var route = (typeof s.r === 'number') ? ROUTES[s.r] : ROUTES[Math.floor(Math.random()*ROUTES.length)];
+  var bIdx = (typeof s.b === 'number') ? s.b : 1;
+  var brand = TIRE_BRANDS[bIdx] || TIRE_BRANDS[1];
+  var v = {
+    id: s.id || ('V' + (++vehicleSeq)),
+    plate: s.plate || '未命名车辆',
+    trailer: s.trailer || '—',
+    driver: s.driver || '车主本人',
+    phone: s.phone || '',
+    company: s.company || '个人车主',
+    model: s.model || '重型半挂牵引车',
+    brand: brand.name,
+    brandIdx: bIdx,
+    spec: s.spec || brand.models[0],
+    age: (typeof s.age === 'number') ? s.age : 2.0,
+    wear: (typeof s.wear === 'number') ? s.wear : 30,
+    route: route,
+    routeIdx: (typeof s.r === 'number') ? s.r : 0,
+    speed: route.sp + rnd(-4,4),
+    earth: route.earth + rnd(-1.2,1.2),
+    air: route.air + rnd(-0.5,0.5),
+    km: 1000 + Math.round(s.km === undefined ? rnd(60,900) : s.km),
+    terminal: s.terminal || ('TBOX-' + (1000 + vehicleSeq)),
+    link: s.link !== false,
+    ownerAcct: s.ownerAcct || null,
+    wheels: [],
+    pTrend: [],
+    tTrend: [],
+    updated: new Date()
+  };
+  rebuildTires(v, s.n || 4);
+  if(s.p) s.p.forEach(function(p, k){
+    if(v.wheels[k]){ v.wheels[k].baseP = p; v.wheels[k].p = p; }
+  });
+  if(s.t) s.t.forEach(function(t, k){
+    if(v.wheels[k]){ v.wheels[k].baseT = t; v.wheels[k].t = t; }
+  });
+  v.pTrend = v.wheels.map(function(w){ return genSeries(w.baseP, 0.055, 24, 2); });
+  v.tTrend = v.wheels.map(function(w){ return genSeries(w.baseT, 1.3, 24, 1); });
+  return v;
+}
+
+var vehicles = SEED.map(makeVehicle);
+
+/* 个人账号自建车辆：登录后按账号从本地存储补进车辆池 */
+function ensureMyCars(acctId){
+  var all = lsRead(MYCARS_KEY, {});
+  var mine = all[acctId] || [];
+  mine.forEach(function(c){
+    if(vehicles.some(function(v){ return v.ownerAcct === acctId && v.plate === c.plate; })) return;
+    var v = makeVehicle({
+      id: 'PV' + (++vehicleSeq),
+      plate: c.plate, trailer: c.trailer, driver: c.driver, phone: c.phone,
+      company: c.company || '个人车主', model: c.model,
+      b: c.b, spec: c.spec, n: c.n, r: c.r, km: c.km,
+      ownerAcct: acctId
+    });
+    vehicles.push(v);
+  });
+}
+function saveMyCar(acctId, car){
+  var all = lsRead(MYCARS_KEY, {});
+  if(!all[acctId]) all[acctId] = [];
+  all[acctId].push(car);
+  lsWrite(MYCARS_KEY, all);
+}
+function removeMyCar(acctId, plate){
+  var all = lsRead(MYCARS_KEY, {});
+  if(all[acctId]){
+    all[acctId] = all[acctId].filter(function(c){ return c.plate !== plate; });
+    lsWrite(MYCARS_KEY, all);
+  }
+  vehicles = vehicles.filter(function(v){
+    return !(v.ownerAcct === acctId && v.plate === plate);
+  });
+}
+
+/* 24 小时坐标 */
+var HOURS = [];
+(function(){
+  for(var i=0;i<24;i++) HOURS.push(pad(i)+':00');
+})();
+
+/* 报警记录：pressure 胎压读数(bar) / temp 温度读数(℃) / note 备注 */
+var alarmSeq = 0;
+var alarms = [];
+function pushAlarm(a){
+  a.id = 'A'+(++alarmSeq);
+  a.ts = a.ts || new Date();
+  a.status = a.status || '待处理';
+  alarms.push(a);
+}
+(function seedAlarms(){
+  var v3 = vehicles[2], v4 = vehicles[3], v5 = vehicles[4], v6 = vehicles[5];
+  pushAlarm({vid:v3.id, plate:v3.plate, company:v3.company, type:'胎压过低', level:'危险', wheel:'左3', pressure:'6.82 bar', temp:null, note:'', minutesAgo:11, status:'待处理'});
+  pushAlarm({vid:v4.id, plate:v4.plate, company:v4.company, type:'胎压过高', level:'危险', wheel:'左1', pressure:'11.42 bar', temp:null, note:'', minutesAgo:26, status:'待处理'});
+  pushAlarm({vid:v5.id, plate:v5.plate, company:v5.company, type:'胎温过高', level:'危险', wheel:'右2', pressure:null, temp:'78.6 ℃', note:'', minutesAgo:7, status:'待处理'});
+  pushAlarm({vid:v6.id, plate:v6.plate, company:v6.company, type:'传感器离线', level:'危险', wheel:'', pressure:null, temp:null, note:'传感器离线', minutesAgo:38, status:'待处理'});
+  pushAlarm({vid:vehicles[7].id, plate:vehicles[7].plate, company:vehicles[7].company, type:'胎压偏低', level:'预警', wheel:'右1', pressure:'7.86 bar', temp:null, note:'', minutesAgo:52, status:'已确认'});
+  pushAlarm({vid:vehicles[9].id, plate:vehicles[9].plate, company:vehicles[9].company, type:'胎温偏高', level:'预警', wheel:'右2', pressure:null, temp:'72.4 ℃', note:'', minutesAgo:63, status:'待处理'});
+  pushAlarm({vid:vehicles[1].id, plate:vehicles[1].plate, company:vehicles[1].company, type:'地表温度偏高', level:'提示', wheel:'', pressure:null, temp:'53.2 ℃', note:'地表', minutesAgo:88, status:'已确认'});
+  pushAlarm({vid:vehicles[11].id, plate:vehicles[11].plate, company:vehicles[11].company, type:'胎压偏低', level:'预警', wheel:'左1', pressure:'7.92 bar', temp:null, note:'', minutesAgo:121, status:'已确认'});
+  pushAlarm({vid:vehicles[12].id, plate:vehicles[12].plate, company:vehicles[12].company, type:'当地气压异常', level:'提示', wheel:'', pressure:null, temp:null, note:'89.4 kPa', minutesAgo:160, status:'已确认'});
+  pushAlarm({vid:vehicles[10].id, plate:vehicles[10].plate, company:vehicles[10].company, type:'胎温偏高', level:'预警', wheel:'右1', pressure:null, temp:'70.8 ℃', note:'', minutesAgo:205, status:'已确认'});
+  pushAlarm({vid:vehicles[13].id, plate:vehicles[13].plate, company:vehicles[13].company, type:'胎压偏高', level:'预警', wheel:'左2', pressure:'9.98 bar', temp:null, note:'', minutesAgo:244, status:'已确认'});
+  alarms.forEach(function(a){ a.ts = new Date(Date.now() - a.minutesAgo*60000); });
+})();
+alarms.sort(function(a,b){ return b.ts - a.ts; });
+
+/* 24 小时报警趋势（按级别） */
+var alarmTrend = { danger:[], warn:[], info:[] };
+(function(){
+  for(var i=0;i<24;i++){
+    alarmTrend.danger.push(Math.round(rnd(0, i<6 ? 1.4 : 3.2)));
+    alarmTrend.warn.push(Math.round(rnd(0, i<6 ? 2 : 4)));
+    alarmTrend.info.push(Math.round(rnd(0, 2.2)));
+  }
+  alarmTrend.danger[23] = 2;
+  alarmTrend.warn[23] = 1;
+  alarmTrend.info[23] = 1;
+})();
+
+/* =========================================================
+   4. 判定逻辑
+   ========================================================= */
+function wheelLevel(w, th){
+  if(!w.online) return 3;
+  if(w.p < th.lowP || w.p > th.highP || w.t > th.highT) return 3;
+  if(w.p < th.lowP + 0.45 || w.p > th.highP - 0.35 || w.t > th.highT - 6) return 2;
+  return 0;
+}
+function vehicleLevel(v, th){
+  if(!v.link) return 3;
+  var max = 0;
+  v.wheels.forEach(function(w){ max = Math.max(max, wheelLevel(w, th)); });
+  if(v.earth > th.earthT) max = Math.max(max, 2);
+  if(v.air < th.airLow || v.air > th.airHigh) max = Math.max(max, 1);
+  return max;
+}
+function levelText(lv){
+  return lv===3 ? '报警' : (lv===2 ? '预警' : (lv===1 ? '提示' : '正常'));
+}
+function pillClass(lv){
+  return lv===3 ? 'danger' : (lv===2 ? 'warn' : (lv===1 ? 'info' : 'ok'));
+}
+
+/* 爆胎风险：品牌档次 + 使用年限 + 磨损 + 当前异常 → 低 / 中 / 高 */
+function computeRisk(v, th){
+  var brand = TIRE_BRANDS[v.brandIdx] || TIRE_BRANDS[1];
+  var score = brand.tier;
+  if(v.age >= 4) score += 1;
+  if(v.wear >= 70) score += 1;
+  var danger = v.wheels.some(function(w){ return wheelLevel(w, th) === 3; });
+  var warn = v.wheels.some(function(w){ return wheelLevel(w, th) === 2; });
+  if(danger) score += 2; else if(warn) score += 1;
+  return score >= 3 ? '高' : (score >= 2 ? '中' : '低');
+}
+function riskClass(r){ return r==='高' ? 'risk-high' : (r==='中' ? 'risk-mid' : 'risk-low'); }
+
+/* =========================================================
+   5. 视图渲染
+   ========================================================= */
+var charts = {};
+function mountChart(id, option){
+  var el = document.getElementById(id);
+  if(!el) return;
+  if(!window.echarts){
+    if(!el.querySelector('.chart-fail')){
+      el.innerHTML = '<div class="chart-fail">图表库未能加载，数据仍在实时刷新</div>';
+    }
+    return;
+  }
+  var c = charts[id];
+  if(!c){
+    c = echarts.init(el, null, {renderer:'canvas'});
+    charts[id] = c;
+    if(window.ResizeObserver){ new ResizeObserver(function(){ c.resize(); }).observe(el); }
+  }
+  c.setOption(option, true);
+}
+function disposeCharts(){
+  Object.keys(charts).forEach(function(k){
+    try{ charts[k].dispose(); }catch(e){}
+    delete charts[k];
+  });
+}
+
+/* 按登录身份返回可见车辆：个人=绑定的车，商家=本公司，后台=全部 */
+function scopedVehicles(){
+  if(!session) return [];
+  if(session.role === 'admin') return vehicles;
+  if(session.role === 'merchant'){
+    return vehicles.filter(function(v){ return v.company === session.company; });
+  }
+  var acc = accountById(session.id);
+  return vehicles.filter(function(v){
+    if(v.ownerAcct === session.id) return true;
+    return acc && acc.vids && acc.vids.indexOf(v.id) >= 0;
+  });
+}
+/* 按身份返回可见报警，杜绝越权 */
+function scopedAlarms(){
+  if(!session) return [];
+  if(session.role === 'admin') return alarms;
+  var ids = {};
+  scopedVehicles().forEach(function(v){ ids[v.id] = 1; });
+  return alarms.filter(function(a){ return !!ids[a.vid]; });
+}
+function filteredVehicles(){
+  var base = scopedVehicles();
+  if(state.company === 'all') return base;
+  return base.filter(function(v){ return v.company === state.company; });
+}
+
+/* ---------- KPI ---------- */
+function renderKPI(){
+  var list = filteredVehicles();
+  var total = list.length;
+  var online = list.filter(function(v){ return v.link; }).length;
+  var bad = list.filter(function(v){ return vehicleLevel(v, state.thresholds) >= 2; }).length;
+  var todayAlarm = scopedAlarms().filter(function(a){
+    var d = a.ts;
+    var today = new Date();
+    return d.getFullYear()===today.getFullYear() && d.getMonth()===today.getMonth() && d.getDate()===today.getDate();
+  }).length;
+  var pend = scopedAlarms().filter(function(a){ return a.status === '待处理'; }).length;
+  var pctBase = total ? (100/total) : 0;
+  var kpis = [
+    {lb:'车队车辆', val:total, unit:'辆', cls:'', pct:'100%', sub:'在线 '+online+' 辆'},
+    {lb:'在线车辆', val:online, unit:'辆', cls:'ok', pct:(online*pctBase)+'%', sub:'离线 '+(total-online)+' 辆'},
+    {lb:'异常车辆', val:bad, unit:'辆', cls:'danger', pct:(bad*pctBase)+'%', sub:'含预警与报警'},
+    {lb:'待处理报警', val:pend, unit:'条', cls:'warn', pct:Math.min(100, pend*8)+'%', sub:'今日累计 '+todayAlarm+' 条'}
+  ];
+  var html = kpis.map(function(k){
+    return '<div class="kpi '+k.cls+'">'
+      + '<div class="lb">'+k.lb+'</div>'
+      + '<div class="val">'+k.val+'<small>'+k.unit+'</small></div>'
+      + '<div class="bar"><i style="width:'+k.pct+'"></i></div>'
+      + '<div style="font-size:11px;color:var(--muted-2);margin-top:8px;">'+k.sub+'</div>'
+      + '</div>';
+  }).join('');
+  var box = $('#kpiRow');
+  if(box) box.innerHTML = html;
+}
+
+/* ---------- 多胎微型卡 ---------- */
+function wheelCellHTML(v, th){
+  var cells = v.wheels.map(function(w){
+    var lv = wheelLevel(w, th);
+    var cls = (!w.online) ? 'off' : (lv===3 ? 'lv3' : (lv===2 ? 'lv2' : ''));
+    var p = w.online ? fixed(w.p) : '--';
+    var t = w.online ? fixed(w.t,1) : '--';
+    return '<div class="ct '+cls+'" title="'+w.pos+' · '+v.brand+' '+v.spec+'">'
+      + '<span class="tp">'+w.pos+'</span>'
+      + '<span class="pv">'+p+'</span>'
+      + '<span class="tv">'+t+'°</span>'
+      + '</div>';
+  }).join('');
+  return '<div class="tcell">'+cells+'</div>';
+}
+
+/* ---------- 总览行 ---------- */
+function vehicleRowHTML(v, th){
+  var lv = vehicleLevel(v, th);
+  var risk = computeRisk(v, th);
+  var plateCls = v.link ? 'plate' : 'plate mute';
+  var tel = '<a href="tel:'+v.phone.replace(/\s/g,'')+'" style="text-decoration:none;">'+maskPhone(v.phone)+'</a>';
+  return '<div class="trow row-grid" data-vid="'+v.id+'">'
+    + '<div><span class="'+plateCls+'">'+v.plate+'</span><span class="sub-plate">'+v.trailer+'</span></div>'
+    + wheelCellHTML(v, th)
+    + '<div class="metric">'+fixed(v.earth,1)+'<small>℃</small></div>'
+    + '<div class="metric">'+fixed(v.air,1)+'<small>kPa</small></div>'
+    + '<div class="road"><div class="name">'+v.route.name+'</div>'
+      + '<div class="meta">'+fixed(v.speed,0)+' km/h</div></div>'
+    + '<div class="metric">'+Math.round(v.km)+'<small>km</small></div>'
+    + '<div class="driver"><div class="nm">'+maskName(v.driver)+'</div>'
+      + '<div class="tel">'+tel+'</div>'
+      + '<div class="co">'+v.company+'</div></div>'
+    + '<div class="status-cell"><span class="pill '+pillClass(lv)+'">'+levelText(lv)+'</span>'
+      + '<span class="pill '+riskClass(risk)+'">风险 '+risk+'</span></div>'
+    + '<div><button class="link-btn" data-goto="'+v.id+'">详情</button></div>'
+    + '</div>';
+}
+
+function renderVehicleRows(){
+  var box = $('#vehRows');
+  if(!box) return;
+  var list = filteredVehicles();
+  var th = state.thresholds;
+  box.innerHTML = list.length
+    ? list.map(function(v){ return vehicleRowHTML(v, th); }).join('')
+    : '<div class="empty">当前范围内暂无接入车辆</div>';
+  var rc = $('#rowCount');
+  if(rc) rc.textContent = list.length;
+}
+function renderAlarmCountBadge(){
+  var n = scopedAlarms().filter(function(a){ return a.status === '待处理'; }).length;
+  var b = $('#navAlarm');
+  if(b){ b.textContent = n; b.style.display = n ? '' : 'none'; }
+}
+
+/* ---------- 总览图表 ---------- */
+function trendOption(){
+  var axisBase = {
+    axisLine:{lineStyle:{color:'#D5DAE0'}},
+    axisTick:{show:false},
+    axisLabel:{color:'#6B747D',fontSize:11,interval:3}
+  };
+  return {
+    animationDuration:320,
+    grid:{left:42,right:18,top:22,bottom:62},
+    tooltip:{
+      trigger:'axis', confine:true,
+      backgroundColor:'#FFFFFF', borderColor:'#D5DAE0', borderWidth:1,
+      textStyle:{color:'#171A1E',fontSize:12},
+      axisPointer:{type:'line',lineStyle:{color:'#D5DAE0'}}
+    },
+    legend:{bottom:0,type:'scroll',itemWidth:10,itemHeight:8,itemGap:16,
+      textStyle:{color:'#6B747D',fontSize:11}},
+    xAxis:{type:'category',boundaryGap:false,data:HOURS,axisLine:axisBase.axisLine,axisTick:axisBase.axisTick,axisLabel:axisBase.axisLabel},
+    yAxis:{type:'value',name:'条',nameTextStyle:{color:'#6B747D',fontSize:11,align:'left'},
+      splitLine:{lineStyle:{color:'#E8EBEF'}},axisLabel:{color:'#6B747D',fontSize:11},
+      axisLine:{show:false}},
+    series:[
+      {name:'危险',type:'line',data:alarmTrend.danger,symbol:'circle',symbolSize:5,showSymbol:false,
+        lineStyle:{width:2,color:'#C13A2C'},itemStyle:{color:'#C13A2C'},emphasis:{focus:'series'}},
+      {name:'预警',type:'line',data:alarmTrend.warn,symbol:'circle',symbolSize:5,showSymbol:false,
+        lineStyle:{width:2,color:'#E8833A'},itemStyle:{color:'#E8833A'},emphasis:{focus:'series'}},
+      {name:'提示',type:'line',data:alarmTrend.info,symbol:'circle',symbolSize:5,showSymbol:false,
+        lineStyle:{width:2,color:'#3D7EA6'},itemStyle:{color:'#3D7EA6'},emphasis:{focus:'series'}}
+    ]
+  };
+}
+
+function typeOption(){
+  var map = {};
+  alarms.forEach(function(a){ map[a.type] = (map[a.type]||0) + 1; });
+  var arr = Object.keys(map).map(function(k){ return {name:k, v:map[k]}; });
+  arr.sort(function(a,b){ return a.v - b.v; });
+  return {
+    animationDuration:320,
+    grid:{left:104,right:36,top:16,bottom:28},
+    tooltip:{
+      trigger:'axis',axisPointer:{type:'shadow'},
+      backgroundColor:'#FFFFFF',borderColor:'#D5DAE0',
+      textStyle:{color:'#171A1E',fontSize:12}, confine:true
+    },
+    xAxis:{type:'value',splitLine:{lineStyle:{color:'#E8EBEF'}},
+      axisLabel:{color:'#6B747D',fontSize:11},axisLine:{show:false},axisTick:{show:false}},
+    yAxis:{type:'category',data:arr.map(function(d){return d.name;}),
+      axisLine:{lineStyle:{color:'#D5DAE0'}},axisTick:{show:false},
+      axisLabel:{color:'#171A1E',fontSize:12}},
+    series:[{
+      type:'bar', barWidth:13, barCategoryGap:'42%',
+      data:arr.map(function(d){ return d.v; }),
+      itemStyle:{color:'#C08A0E',borderRadius:[0,2,2,0]},
+      emphasis:{itemStyle:{color:'#D9A81E'}}
+    }]
+  };
+}
+
+/* ---------- 视图：总览 ---------- */
+function viewOverview(){
+  var html = ''
+    + '<div class="kpis" id="kpiRow"></div>'
+    + '<div class="panel" style="padding-bottom:6px;">'
+      + '<div class="panel-head">'
+        + '<h2>实时车辆状态</h2>'
+        + '<div class="note">共 <b id="rowCount">0</b> 辆 · 每 2.5 秒刷新</div>'
+      + '</div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead row-grid">'
+          + '<div>车牌 / 挂车</div><div>轮胎 · 胎压 / 胎温</div><div>地表温度</div><div>当地气压</div>'
+          + '<div>行驶路段 · 车速</div><div>行驶里程</div><div>司机 / 物流公司</div><div>状态 / 风险</div><div></div>'
+        + '</div>'
+        + '<div id="vehRows"></div>'
+      + '</div>'
+    + '</div>'
+    + '<div class="chart-row">'
+      + '<div class="panel"><div class="panel-head"><h3>24 小时报警趋势</h3><div class="note">按级别</div></div><div id="chartTrend" class="chart"></div></div>'
+      + '<div class="panel"><div class="panel-head"><h3>报警类型分布</h3><div class="note">全量记录</div></div><div id="chartTypes" class="chart"></div></div>'
+    + '</div>';
+  $('#view').innerHTML = html;
+  renderKPI();
+  renderVehicleRows();
+  mountChart('chartTrend', trendOption());
+  mountChart('chartTypes', typeOption());
+}
+
+/* ---------- 视图：车辆详情 ---------- */
+function bigWheelHTML(w, th){
+  var lv = wheelLevel(w, th);
+  var cls = (!w.online) ? 'off' : (lv===3 ? 'lv3' : (lv===2 ? 'lv2' : ''));
+  var bandL = clamp((th.lowP - 6) / 6 * 100, 0, 100);
+  var bandW = clamp((th.highP - th.lowP) / 6 * 100, 0, 100);
+  var dotL = clamp((w.p - 6) / 6 * 100, 0, 100);
+  return '<div class="bw '+cls+'">'
+    + '<div class="pos"><span>'+w.pos+'</span><em>'+w.spec+'</em></div>'
+    + '<div class="brandline">'+w.brand+'</div>'
+    + '<div class="bigp">'+(w.online ? fixed(w.p) : '--')+'<small>bar</small></div>'
+    + '<div class="bigt">'+(w.online ? fixed(w.t,1) : '--')+'<small>℃</small></div>'
+    + '<div class="gauge">'
+      + '<div class="band" style="left:'+bandL+'%;width:'+bandW+'%"></div>'
+      + (w.online ? '<div class="dot" style="left:'+dotL+'%"></div>' : '')
+    + '</div>'
+    + '<div class="wear">磨损 '+w.wear+'% · 使用 '+fixed(w.age,1)+' 年</div>'
+    + '</div>';
+}
+
+function pressureOption(v){
+  return {
+    animationDuration:300,
+    grid:{left:46,right:20,top:20,bottom:64},
+    tooltip:{trigger:'axis',confine:true,backgroundColor:'#FFFFFF',borderColor:'#D5DAE0',
+      textStyle:{color:'#171A1E',fontSize:12},axisPointer:{type:'line',lineStyle:{color:'#D5DAE0'}}},
+    legend:{bottom:0,type:'scroll',itemWidth:10,itemHeight:8,itemGap:14,textStyle:{color:'#6B747D',fontSize:11}},
+    xAxis:{type:'category',boundaryGap:false,data:HOURS,
+      axisLine:{lineStyle:{color:'#D5DAE0'}},axisTick:{show:false},
+      axisLabel:{color:'#6B747D',fontSize:11,interval:3}},
+    yAxis:{type:'value',min:6,max:12,splitNumber:6,name:'bar',
+      nameTextStyle:{color:'#6B747D',fontSize:11},
+      splitLine:{lineStyle:{color:'#E8EBEF'}},axisLabel:{color:'#6B747D',fontSize:11},
+      axisLine:{show:false}},
+    series:v.wheels.map(function(w,k){
+      return {
+        name:w.pos, type:'line', data:v.pTrend[k], showSymbol:false, symbol:'circle', symbolSize:5,
+        lineStyle:{width:2,color:WCOLOR[k % WCOLOR.length]}, itemStyle:{color:WCOLOR[k % WCOLOR.length]},
+        emphasis:{focus:'series'}
+      };
+    })
+  };
+}
+function tempOption(v){
+  return {
+    animationDuration:300,
+    grid:{left:46,right:20,top:20,bottom:64},
+    tooltip:{trigger:'axis',confine:true,backgroundColor:'#FFFFFF',borderColor:'#D5DAE0',
+      textStyle:{color:'#171A1E',fontSize:12},axisPointer:{type:'line',lineStyle:{color:'#D5DAE0'}}},
+    legend:{bottom:0,type:'scroll',itemWidth:10,itemHeight:8,itemGap:14,textStyle:{color:'#6B747D',fontSize:11}},
+    xAxis:{type:'category',boundaryGap:false,data:HOURS,
+      axisLine:{lineStyle:{color:'#D5DAE0'}},axisTick:{show:false},
+      axisLabel:{color:'#6B747D',fontSize:11,interval:3}},
+    yAxis:{type:'value',min:20,max:90,splitNumber:5,name:'℃',
+      nameTextStyle:{color:'#6B747D',fontSize:11},
+      splitLine:{lineStyle:{color:'#E8EBEF'}},axisLabel:{color:'#6B747D',fontSize:11},
+      axisLine:{show:false}},
+    series:v.wheels.map(function(w,k){
+      return {
+        name:w.pos, type:'line', data:v.tTrend[k], showSymbol:false, symbol:'circle', symbolSize:5,
+        lineStyle:{width:2,color:WCOLOR[k % WCOLOR.length]}, itemStyle:{color:WCOLOR[k % WCOLOR.length]},
+        emphasis:{focus:'series'}
+      };
+    })
+  };
+}
+
+function viewVehicle(){
+  var v = vehicles.filter(function(x){ return x.id === state.vehicleId; })[0];
+  var backRoute = (session && session.role === 'personal') ? '#mycars'
+                : (session && session.role === 'admin') ? '#admin' : '#overview';
+  var backText = (session && session.role === 'personal') ? '返回我的车辆'
+               : (session && session.role === 'admin') ? '返回平台总览' : '返回总览';
+
+  if(!v){
+    $('#view').innerHTML = '<div class="panel"><div class="empty">未找到该车辆<br><a class="back" href="'+backRoute+'">'+backText+'</a></div></div>';
+    return;
+  }
+  var th = state.thresholds;
+  var lv = vehicleLevel(v, th);
+  var risk = computeRisk(v, th);
+  var carAlarms = alarms.filter(function(a){ return a.vid === v.id; });
+  var brand = TIRE_BRANDS[v.brandIdx];
+
+  var countOpts = TIRE_COUNT_OPTIONS.map(function(n){
+    return '<option value="'+n+'"'+(n===v.tireCount?' selected':'')+'>'+n+' 条</option>';
+  }).join('');
+  var brandOpts = TIRE_BRANDS.map(function(b,i){
+    return '<option value="'+i+'"'+(i===v.brandIdx?' selected':'')+'>'+b.name+'</option>';
+  }).join('');
+  var specOpts = brand.models.map(function(m){
+    return '<option value="'+m+'"'+(m===v.spec?' selected':'')+'>'+m+'</option>';
+  }).join('');
+
+  var html = ''
+    + '<div class="vhead">'
+      + '<a class="back" href="'+backRoute+'">'+backText+'</a>'
+      + '<span class="'+(v.link?'plate':'plate mute')+'">'+v.plate+'</span>'
+      + '<div class="vinfo"><b>'+maskName(v.driver)+' · '+v.company+'</b>'
+        + '<span>'+v.model+' · 挂车 '+v.trailer+' · 终端 '+v.terminal+'</span></div>'
+      + '<div class="vstat">'
+        + '<span class="pill '+pillClass(lv)+'">'+levelText(lv)+'</span>'
+        + '<span class="pill '+riskClass(risk)+'">风险 '+risk+'</span>'
+        + '<span class="upd">更新 '+hhmmss(v.updated)+'</span>'
+      + '</div>'
+      + '</div>'
+    + '<div class="panel" style="margin-bottom:16px;">'
+      + '<div class="tool-row">'
+        + '<label class="sel">轮胎数量 <select id="selCount">'+countOpts+'</select></label>'
+        + '<label class="sel">轮胎品牌 <select id="selBrand">'+brandOpts+'</select></label>'
+        + '<label class="sel">规格型号 <select id="selSpec">'+specOpts+'</select></label>'
+        + '<span class="note" style="margin-left:auto;font-size:11px;color:var(--muted-2);">轮位按 左1、右1、左2、右2 …… 自动编号</span>'
+      + '</div>'
+    + '</div>'
+    + '<div class="vbody">'
+      + '<div class="panel"><div class="panel-head"><h3>轮胎实时读数（'+v.wheels.length+' 条）</h3><div class="note">正常区间 '+th.lowP+' – '+th.highP+' bar</div></div>'
+        + '<div class="bigwheels" id="bigWheels">'+v.wheels.map(function(w){
+            w.brand = v.brand; w.spec = v.spec; w.age = v.age; w.wear = w.wear;
+            return bigWheelHTML(w, th);
+          }).join('')+'</div>'
+      + '</div>'
+      + '<div class="panel"><div class="panel-head"><h3>行车与环境</h3><div class="note">当前路段</div></div>'
+        + '<div class="metrics" id="vMetrics">'
+          + '<div class="mt wide"><div class="k">行驶路段</div><div class="v" style="font-family:var(--font-body);font-size:15px;" id="mRoad">'+v.route.name+'</div></div>'
+          + '<div class="mt"><div class="k">车速</div><div class="v" id="mSpeed">'+fixed(v.speed,0)+'<small>km/h</small></div></div>'
+          + '<div class="mt"><div class="k">累计里程</div><div class="v" id="mKm">'+Math.round(v.km)+'<small>km</small></div></div>'
+          + '<div class="mt"><div class="k">地表温度</div><div class="v" id="mEarth">'+fixed(v.earth,1)+'<small>℃</small></div></div>'
+          + '<div class="mt"><div class="k">当地气压</div><div class="v" id="mAir">'+fixed(v.air,1)+'<small>kPa</small></div></div>'
+          + '<div class="mt"><div class="k">轮胎品牌</div><div class="v" style="font-family:var(--font-body);font-size:14px;">'+v.brand+'</div></div>'
+          + '<div class="mt"><div class="k">规格型号</div><div class="v" style="font-family:var(--font-body);font-size:14px;">'+v.spec+'</div></div>'
+          + '<div class="mt wide"><div class="k">司机联系方式</div><div class="v" style="font-size:18px;color:var(--mark);letter-spacing:.06em;">'+maskPhone(v.phone)+'</div></div>'
+        + '</div>'
+      + '</div>'
+    + '</div>'
+    + '<div class="chart-row">'
+      + '<div class="panel"><div class="panel-head"><h3>24 小时胎压趋势</h3><div class="note">单位 bar</div></div><div id="chartP" class="chart"></div></div>'
+      + '<div class="panel"><div class="panel-head"><h3>24 小时胎温趋势</h3><div class="note">单位 ℃</div></div><div id="chartT" class="chart"></div></div>'
+    + '</div>'
+    + '<div class="panel" style="margin-top:16px;">'
+      + '<div class="panel-head"><h3>该车报警记录</h3><div class="note">近 24 小时</div></div>'
+      + '<div class="table-wrap"><div class="thead alarm-grid">'
+        + '<div>时间</div><div>车牌</div><div>报警类型</div><div>轮位</div><div>胎压</div><div>温度</div><div>级别</div><div>状态</div><div>操作</div>'
+      + '</div><div id="carAlarmRows">'+ (carAlarms.length ? carAlarms.map(alarmRowHTML).join('') : '<div class="empty">该车暂无报警记录</div>') +'</div></div>'
+    + '</div>';
+
+  $('#view').innerHTML = html;
+  mountChart('chartP', pressureOption(v));
+  mountChart('chartT', tempOption(v));
+
+  /* 详情页控件：胎数 / 品牌 / 型号 */
+  var selCount = $('#selCount');
+  if(selCount){
+    selCount.addEventListener('change', function(){
+      rebuildTires(v, parseInt(selCount.value,10));
+      refreshVehicleMeta(v);
+      render();
+    });
+  }
+  var selBrand = $('#selBrand');
+  if(selBrand){
+    selBrand.addEventListener('change', function(){
+      v.brandIdx = parseInt(selBrand.value,10);
+      var b = TIRE_BRANDS[v.brandIdx];
+      v.brand = b.name;
+      v.spec = b.models[0];
+      v.wheels.forEach(function(w){ w.brand = v.brand; w.spec = v.spec; });
+      refreshVehicleMeta(v);
+      render();
+    });
+  }
+  var selSpec = $('#selSpec');
+  if(selSpec){
+    selSpec.addEventListener('change', function(){
+      v.spec = selSpec.value;
+      v.wheels.forEach(function(w){ w.spec = v.spec; });
+      refreshVehicleMeta(v);
+      render();
+    });
+  }
+}
+
+function refreshVehicleMeta(v){
+  /* 轮位变动后同步趋势长度与风险展示（render 会重绘，这里仅兜底） */
+  v.pTrend = v.wheels.map(function(w,i){ return v.pTrend[i] || genSeries(w.baseP,0.055,24,2); });
+  v.tTrend = v.wheels.map(function(w,i){ return v.tTrend[i] || genSeries(w.baseT,1.3,24,1); });
+}
+
+/* ---------- 报警行 ---------- */
+function alarmRowHTML(a){
+  var cls = a.level === '危险' ? 'danger' : (a.level === '预警' ? 'warn' : 'info');
+  var st = a.status === '待处理' ? '<span class="pill danger">待处理</span>' : '<span class="pill off">已确认</span>';
+  var btn = a.status === '待处理'
+    ? '<button class="link-btn" data-ack="'+a.id+'">确认处理</button>'
+    : '<span style="color:var(--muted-2);font-size:12px;">已处理</span>';
+  var typeCell = '<div class="alarm-type" style="font-size:12.5px;">'+a.type
+    + (a.note ? '<span class="note">'+a.note+'</span>' : '') + '</div>';
+  return '<div class="trow alarm-grid">'
+    + '<div class="mono">'+hhmm(a.ts)+'</div>'
+    + '<div><span class="plate" style="font-size:13px;padding:1px 5px;">'+a.plate+'</span></div>'
+    + typeCell
+    + '<div style="font-size:12px;color:var(--muted);">'+(a.wheel||'—')+'</div>'
+    + '<div class="mono" style="font-size:13px;color:var(--paper);">'+(a.pressure || '—')+'</div>'
+    + '<div class="mono" style="font-size:13px;color:var(--paper);">'+(a.temp || '—')+'</div>'
+    + '<div><span class="pill '+cls+'">'+a.level+'</span></div>'
+    + '<div>'+st+'</div>'
+    + '<div>'+btn+'</div>'
+    + '</div>';
+}
+
+/* ---------- 视图：报警中心 ---------- */
+function filteredAlarms(){
+  var list = scopedAlarms();
+  if(state.company !== 'all') list = list.filter(function(a){ return a.company === state.company; });
+  if(state.alarmFilter !== 'all'){
+    if(state.alarmFilter === 'pending') list = list.filter(function(a){ return a.status === '待处理'; });
+    else list = list.filter(function(a){ return a.level === state.alarmFilter; });
+  }
+  return list;
+}
+function viewAlarms(){
+  var mine = scopedAlarms();
+  var counts = {
+    all: mine.length,
+    pending: mine.filter(function(a){ return a.status === '待处理'; }).length,
+    '危险': mine.filter(function(a){ return a.level === '危险'; }).length,
+    '预警': mine.filter(function(a){ return a.level === '预警'; }).length,
+    '提示': mine.filter(function(a){ return a.level === '提示'; }).length
+  };
+  var chips = [
+    ['all','全部',counts.all],
+    ['pending','待处理',counts.pending],
+    ['危险','危险',counts['危险']],
+    ['预警','预警',counts['预警']],
+    ['提示','提示',counts['提示']]
+  ].map(function(c){
+    var on = state.alarmFilter === c[0] ? ' on' : '';
+    return '<button class="chip'+on+'" data-filter="'+c[0]+'">'+c[1]+'<span class="cnt">'+c[2]+'</span></button>';
+  }).join('');
+
+  var list = filteredAlarms();
+  $('#view').innerHTML = ''
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>报警中心</h2>'
+        + '<div class="filters" style="margin-left:18px;">'+chips+'</div>'
+        + '<div class="note"><button class="ghost" id="exportBtn">导出 CSV</button></div>'
+      + '</div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead alarm-grid"><div>时间</div><div>车牌</div><div>报警类型</div><div>轮位</div><div>胎压</div><div>温度</div><div>级别</div><div>状态</div><div>操作</div></div>'
+        + '<div id="alarmRows">' + (list.length ? list.map(alarmRowHTML).join('') : '<div class="empty">当前筛选下没有报警记录</div>') + '</div>'
+      + '</div>'
+    + '</div>';
+  renderAlarmCountBadge();
+}
+function renderAlarmRows(){
+  var box = $('#alarmRows');
+  if(!box) return;
+  var list = filteredAlarms();
+  box.innerHTML = list.length ? list.map(alarmRowHTML).join('') : '<div class="empty">当前筛选下没有报警记录</div>';
+}
+
+/* ---------- 视图：历史报表 ---------- */
+var dailyHistory = [];
+(function(){
+  for(var i=6;i>=1;i--){
+    var d = new Date(); d.setDate(d.getDate()-i);
+    dailyHistory.push({
+      date: (d.getMonth()+1)+'月'+d.getDate()+'日',
+      danger: Math.round(rnd(1,6)),
+      warn: Math.round(rnd(2,9)),
+      info: Math.round(rnd(1,5))
+    });
+  }
+})();
+
+function todayStats(){
+  var d = new Date();
+  var list = alarms.filter(function(a){
+    return a.ts.getFullYear()===d.getFullYear() && a.ts.getMonth()===d.getMonth() && a.ts.getDate()===d.getDate();
+  });
+  return {
+    date: (d.getMonth()+1)+'月'+d.getDate()+'日',
+    danger: list.filter(function(a){ return a.level==='危险'; }).length,
+    warn: list.filter(function(a){ return a.level==='预警'; }).length,
+    info: list.filter(function(a){ return a.level==='提示'; }).length,
+    total: list.length,
+    pending: list.filter(function(a){ return a.status==='待处理'; }).length
+  };
+}
+
+function reportOption(){
+  var rows = dailyHistory.concat([todayStats()]);
+  return {
+    animationDuration:320,
+    grid:{left:44,right:18,top:26,bottom:58},
+    tooltip:{trigger:'axis',confine:true,backgroundColor:'#FFFFFF',borderColor:'#D5DAE0',
+      textStyle:{color:'#171A1E',fontSize:12},axisPointer:{type:'shadow',shadowStyle:{color:'rgba(20,23,27,.05)'}}},
+    legend:{bottom:0,type:'scroll',itemWidth:10,itemHeight:8,itemGap:16,textStyle:{color:'#6B747D',fontSize:11}},
+    xAxis:{type:'category',data:rows.map(function(r){ return r.date; }),
+      axisLine:{lineStyle:{color:'#D5DAE0'}},axisTick:{show:false},
+      axisLabel:{color:'#6B747D',fontSize:11}},
+    yAxis:{type:'value',name:'条',nameTextStyle:{color:'#6B747D',fontSize:11},
+      splitLine:{lineStyle:{color:'#E8EBEF'}},axisLabel:{color:'#6B747D',fontSize:11},
+      axisLine:{show:false}},
+    series:[
+      {name:'危险',type:'bar',stack:'a',barWidth:20,data:rows.map(function(r){return r.danger;}),
+        itemStyle:{color:'#C13A2C'}},
+      {name:'预警',type:'bar',stack:'a',data:rows.map(function(r){return r.warn;}),
+        itemStyle:{color:'#E8833A'}},
+      {name:'提示',type:'bar',stack:'a',data:rows.map(function(r){return r.info;}),
+        itemStyle:{color:'#3D7EA6',borderRadius:[2,2,0,0]}}
+    ]
+  };
+}
+
+function viewReport(){
+  var rows = dailyHistory.concat([todayStats()]);
+  var sum = rows.reduce(function(acc, r){
+    acc.danger += r.danger; acc.warn += r.warn; acc.info += r.info;
+    return acc;
+  }, {danger:0,warn:0,info:0});
+  var total = sum.danger + sum.warn + sum.info;
+
+  var table = rows.map(function(r, i){
+    var t = r.danger + r.warn + r.info;
+    var isToday = i === rows.length-1;
+    return '<div class="trow" style="display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr 1fr 1fr;gap:14px;">'
+      + '<div style="font-size:12.5px;">'+r.date+(isToday?'<span style="color:var(--muted-2);font-size:11px;margin-left:6px;">今日</span>':'')+'</div>'
+      + '<div class="mono" style="color:#C13A2C;">'+r.danger+'</div>'
+      + '<div class="mono" style="color:#E8833A;">'+r.warn+'</div>'
+      + '<div class="mono" style="color:#3D7EA6;">'+r.info+'</div>'
+      + '<div class="mono" style="color:var(--paper);">'+t+'</div>'
+      + '<div class="mono" style="color:var(--muted);">'+((r.pending === undefined) ? '—' : r.pending)+'</div>'
+      + '</div>';
+  }).join('');
+
+  $('#view').innerHTML = ''
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>近 7 日报警统计</h2>'
+        + '<div class="note">合计 <b>'+total+'</b> 条 · 待处理 <b>'+todayStats().pending+'</b> 条</div>'
+        + '<div class="note" style="margin-left:14px;"><button class="ghost" id="exportAllBtn">导出全部记录</button></div>'
+      + '</div>'
+      + '<div id="chartReport" class="chart" style="min-height:300px;"></div>'
+      + '<div class="table-wrap" style="margin-top:16px;">'
+        + '<div class="thead" style="display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr 1fr 1fr;gap:14px;">'
+          + '<div>日期</div><div>危险</div><div>预警</div><div>提示</div><div>合计</div><div>待处理</div>'
+        + '</div>'
+        + table
+      + '</div>'
+    + '</div>';
+  mountChart('chartReport', reportOption());
+}
+
+/* ---------- 视图：车队档案 ---------- */
+function viewFleet(){
+  var list = filteredVehicles();
+  var th = state.thresholds;
+  var rows = list.map(function(v){
+    var lv = vehicleLevel(v, th);
+    var risk = computeRisk(v, th);
+    return '<div class="trow fleet-grid" data-vid="'+v.id+'">'
+      + '<div><span class="'+(v.link?'plate':'plate mute')+'">'+v.plate+'</span></div>'
+      + '<div class="mono">'+v.trailer+'</div>'
+      + '<div style="font-size:12.5px;">'+v.model+'</div>'
+      + '<div style="font-size:12.5px;">'+maskName(v.driver)+'</div>'
+      + '<div class="mono" style="color:var(--mark);">'+maskPhone(v.phone)+'</div>'
+      + '<div style="font-size:12.5px;color:var(--muted);">'+v.company+'</div>'
+      + '<div style="font-size:12px;color:var(--muted);">'+v.wheels.length+' 条 · '+v.brand+'<br><span class="mono" style="font-size:11px;color:var(--muted-2);">'+v.spec+'</span></div>'
+      + '<div><span class="pill '+riskClass(risk)+'">'+risk+'</span></div>'
+      + '<div><span class="pill '+pillClass(lv)+'">'+levelText(lv)+'</span></div>'
+      + '<div><button class="link-btn" data-goto="'+v.id+'">详情</button></div>'
+      + '</div>';
+  }).join('');
+
+  $('#view').innerHTML = ''
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>车队档案</h2><div class="note">共 <b>'+list.length+'</b> 辆车 · 车辆、司机与承运单位绑定关系</div></div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead fleet-grid"><div>车牌</div><div>挂车</div><div>车型</div><div>司机</div><div>司机电话</div><div>物流公司</div><div>轮胎 · 品牌型号</div><div>风险</div><div>状态</div><div></div></div>'
+        + rows
+      + '</div>'
+    + '</div>'
+    + '<div class="panel" style="margin-top:16px;">'
+      + '<div class="panel-head"><h2>承运单位分布</h2><div class="note">按车辆数</div></div>'
+      + '<div class="table-wrap"><div class="thead" style="display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:14px;"><div>物流公司</div><div>车辆数</div><div>异常车辆</div><div>待处理报警</div></div>'
+      + COMPANIES.map(function(c){
+          var vs = vehicles.filter(function(v){ return v.company === c; });
+          var bad = vs.filter(function(v){ return vehicleLevel(v, th) >= 2; }).length;
+          var pend = alarms.filter(function(a){ return a.company === c && a.status === '待处理'; }).length;
+          return '<div class="trow" style="display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:14px;">'
+            + '<div style="font-size:12.5px;">'+c+'</div>'
+            + '<div class="mono" style="color:var(--paper);">'+vs.length+' 辆</div>'
+            + '<div class="mono" style="color:'+(bad?'#C13A2C':'var(--muted-2)')+';">'+bad+' 辆</div>'
+            + '<div class="mono" style="color:'+(pend?'#E8833A':'var(--muted-2)')+';">'+pend+' 条</div>'
+            + '</div>';
+        }).join('')
+      + '</div>'
+    + '</div>';
+}
+
+/* ---------- 视图：个人版 · 我的车辆 ---------- */
+function viewMyCars(){
+  var list = scopedVehicles();
+  var th = state.thresholds;
+  var cards = list.map(function(v){
+    var lv = vehicleLevel(v, th);
+    var risk = computeRisk(v, th);
+    return '<div class="mycard '+(lv===3?'lv3':(lv===2?'lv2':''))+'">'
+      + '<div class="hd"><span class="plate">'+v.plate+'</span>'
+        + '<span class="pill '+pillClass(lv)+'">'+levelText(lv)+'</span></div>'
+      + '<div class="trailer">'+v.trailer+' · '+v.model+' · '+v.wheels.length+' 条胎 '+v.brand+' '+v.spec+'</div>'
+      + '<div class="wc">'+wheelCellHTML(v, th)+'</div>'
+      + '<div class="line"><span>路段 <b style="font-family:var(--font-body);font-size:12px;">'+v.route.name+'</b></span>'
+        + '<span>车速 <b>'+fixed(v.speed,0)+'</b>km/h</span>'
+        + '<span>风险 <b style="font-family:var(--font-body);font-size:12px;color:'+(risk==='高'?'#B03325':(risk==='中'?'#A65F12':'var(--muted)'))+';">'+risk+'</b></span></div>'
+      + '<div class="line" style="border-top:none;margin-top:0;padding-top:8px;">'
+        + '<span>地表 <b>'+fixed(v.earth,1)+'</b>℃</span>'
+        + '<span>气压 <b>'+fixed(v.air,1)+'</b>kPa</span>'
+        + '<span>里程 <b>'+Math.round(v.km)+'</b>km</span></div>'
+      + '<div class="acts"><button class="link-btn" data-goto="'+v.id+'">查看详情</button>'
+        + '<button class="link-btn" data-removecar="'+v.plate+'">移除车辆</button></div>'
+      + '</div>';
+  }).join('');
+
+  var body = list.length
+    ? '<div class="mycards">'+cards+'</div>'
+    : '<div class="empty">还没有绑定车辆<br>点击右上角「添加车辆」，填好车牌与轮胎信息即可开始接收实时数据</div>';
+
+  $('#view').innerHTML = ''
+    + '<div class="panel" style="margin-bottom:16px;">'
+      + '<div class="panel-head"><h2>我的车辆</h2>'
+        + '<div class="note">已绑定 <b>'+list.length+'</b> 辆 · 每 2.5 秒刷新</div>'
+        + '<div style="margin-left:14px;"><button class="ghost" id="addCarBtn">+ 添加车辆</button></div>'
+      + '</div>'
+      + body
+    + '</div>'
+    + '<div class="chart-row">'
+      + '<div class="panel"><div class="panel-head"><h3>最近报警</h3><div class="note">仅本人车辆</div></div>'
+        + '<div class="table-wrap"><div class="thead" style="display:grid;grid-template-columns:62px minmax(0,1.6fr) 52px 58px 68px;gap:10px;">'
+          + '<div>时间</div><div>报警类型</div><div>轮位</div><div>级别</div><div>状态</div></div>'
+        + (function(){
+            var mine = scopedAlarms().slice(0,5);
+            if(!mine.length) return '<div class="empty">暂无报警，一切正常</div>';
+            return mine.map(function(a){
+              var cls = a.level==='危险'?'danger':(a.level==='预警'?'warn':'info');
+              return '<div class="trow" style="display:grid;grid-template-columns:62px minmax(0,1.6fr) 52px 58px 68px;gap:10px;">'
+                + '<div class="mono">'+hhmm(a.ts)+'</div>'
+                + '<div style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+a.type+'</div>'
+                + '<div style="font-size:12px;color:var(--muted);">'+(a.wheel||'—')+'</div>'
+                + '<div><span class="pill '+cls+'">'+a.level+'</span></div>'
+                + '<div style="font-size:11.5px;color:var(--muted-2);">'+a.status+'</div>'
+                + '</div>';
+            }).join('');
+          })()
+        + '</div>'
+      + '</div>'
+      + '<div class="panel"><div class="panel-head"><h3>账号信息</h3><div class="note">个人用户</div></div>'
+        + '<div class="metrics">'
+          + '<div class="mt wide"><div class="k">姓名</div><div class="v" style="font-family:var(--font-body);font-size:16px;">'+maskName(session.name)+'</div></div>'
+          + '<div class="mt wide"><div class="k">手机号</div><div class="v" style="font-size:18px;color:var(--mark);letter-spacing:.06em;">'+maskPhone(session.phone)+'</div></div>'
+          + '<div class="mt wide"><div class="k">绑定车辆</div><div class="v" style="font-family:var(--font-body);font-size:15px;">'+(list.length ? list.map(function(v){ return v.plate; }).join('、') : '未绑定车辆')+'</div></div>'
+          + '<div class="mt wide"><div class="k">轮胎报警阈值</div><div class="v" style="font-family:var(--font-body);font-size:13px;color:var(--muted);">胎压 '+th.lowP+' – '+th.highP+' bar · 胎温上限 '+th.highT+' ℃</div></div>'
+        + '</div>'
+      + '</div>'
+    + '</div>';
+}
+
+/* ---------- 视图：后台 · 平台总览 ---------- */
+function adminKpiBox(lb, val, unit, sub, color){
+  return '<div class="okbox"><div class="lb">'+lb+'</div>'
+    + '<div class="vv" style="color:'+(color||'var(--paper)')+';">'+val+'<small>'+unit+'</small></div>'
+    + '<div class="sub">'+sub+'</div></div>';
+}
+function viewAdmin(){
+  var th = state.thresholds;
+  var pendM = merchants.filter(function(m){ return m.status === '待审核'; }).length;
+  var online = vehicles.filter(function(v){ return v.link; }).length;
+  var bad = vehicles.filter(function(v){ return vehicleLevel(v, th) >= 2; }).length;
+  var pendA = alarms.filter(function(a){ return a.status === '待处理'; }).length;
+
+  var recent = alarms.slice(0,8).map(function(a){
+    var cls = a.level==='危险'?'danger':(a.level==='预警'?'warn':'info');
+    return '<div class="trow" style="display:grid;grid-template-columns:78px 118px 1.2fr 1fr 64px 86px;gap:12px;">'
+      + '<div class="mono">'+hhmm(a.ts)+'</div>'
+      + '<div><span class="plate" style="font-size:12px;padding:1px 4px;">'+a.plate+'</span></div>'
+      + '<div style="font-size:12.5px;color:var(--muted);">'+a.company+'</div>'
+      + '<div style="font-size:12.5px;">'+a.type+'</div>'
+      + '<div><span class="pill '+cls+'">'+a.level+'</span></div>'
+      + '<div style="font-size:12px;color:var(--muted-2);">'+a.status+'</div>'
+      + '</div>';
+  }).join('');
+
+  var pendRow = pendM
+    ? '<div class="panel" style="margin-bottom:16px;border-left:3px solid var(--mark-bg);">'
+      + '<div class="panel-head" style="margin-bottom:0;"><h3>有 '+pendM+' 家商家待审核</h3>'
+      + '<div class="note"><a href="#merchants" style="color:var(--mark);text-decoration:none;">前往处理 →</a></div></div></div>'
+    : '';
+
+  $('#view').innerHTML = ''
+    + '<div class="admin-kpi">'
+      + adminKpiBox('入驻商家', merchants.length, '家', '正常 '+merchants.filter(function(m){return m.status==='正常';}).length+' · 待审核 '+pendM, 'var(--mark)')
+      + adminKpiBox('接入车辆', vehicles.length, '辆', '在线 '+online+' 辆', 'var(--ok)')
+      + adminKpiBox('异常车辆', bad, '辆', '含预警与报警', bad ? '#C13A2C' : 'var(--paper)')
+      + adminKpiBox('待处理报警', pendA, '条', '全平台累计 '+alarms.length+' 条', pendA ? '#A65F12' : 'var(--paper)')
+    + '</div>'
+    + pendRow
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>全平台实时报警</h2>'
+      + '<div class="note">最近 8 条 · 跨商家</div>'
+      + '<div style="margin-left:14px;"><button class="ghost" id="exportAllBtn">导出全部</button></div></div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead" style="display:grid;grid-template-columns:78px 118px 1.2fr 1fr 64px 86px;gap:12px;">'
+          + '<div>时间</div><div>车牌</div><div>物流公司</div><div>报警类型</div><div>级别</div><div>状态</div></div>'
+        + (recent || '<div class="empty">暂无报警记录</div>')
+      + '</div>'
+    + '</div>'
+    + '<div class="chart-row">'
+      + '<div class="panel"><div class="panel-head"><h3>商家状态分布</h3><div class="note">全平台</div></div>'
+        + '<div id="chartMerchant" class="chart"></div></div>'
+      + '<div class="panel"><div class="panel-head"><h3>各商家车辆占比</h3><div class="note">按车辆数</div></div>'
+        + '<div id="chartCompany" class="chart"></div></div>'
+    + '</div>';
+
+  mountChart('chartMerchant', {
+    animationDuration:300,
+    grid:{left:20,right:20,top:20,bottom:20},
+    tooltip:{trigger:'item',backgroundColor:'#FFFFFF',borderColor:'#D5DAE0',
+      textStyle:{color:'#171A1E',fontSize:12}},
+    legend:{bottom:0,itemWidth:10,itemHeight:8,textStyle:{color:'#6B747D',fontSize:11}},
+    series:[{
+      type:'pie', radius:['46%','68%'], center:['50%','44%'],
+      itemStyle:{borderColor:'#fff',borderWidth:2},
+      label:{color:'#5B646D',fontSize:11},
+      data:[
+        {name:'正常', value:merchants.filter(function(m){return m.status==='正常';}).length, itemStyle:{color:'#2E8B62'}},
+        {name:'待审核', value:pendM, itemStyle:{color:'#E8833A'}},
+        {name:'停用', value:merchants.filter(function(m){return m.status==='停用';}).length, itemStyle:{color:'#8B939C'}}
+      ]
+    }]
+  });
+  mountChart('chartCompany', {
+    animationDuration:300,
+    grid:{left:96,right:30,top:14,bottom:26},
+    tooltip:{trigger:'axis',axisPointer:{type:'shadow'},backgroundColor:'#FFFFFF',
+      borderColor:'#D5DAE0',textStyle:{color:'#171A1E',fontSize:12},confine:true},
+    xAxis:{type:'value',splitLine:{lineStyle:{color:'#E8EBEF'}},
+      axisLabel:{color:'#6B747D',fontSize:11},axisLine:{show:false},axisTick:{show:false}},
+    yAxis:{type:'category',data:COMPANIES,
+      axisLine:{lineStyle:{color:'#D5DAE0'}},axisTick:{show:false},
+      axisLabel:{color:'#171A1E',fontSize:12}},
+    series:[{
+      type:'bar',barWidth:12,itemStyle:{color:'#C08A0E',borderRadius:[0,2,2,0]},
+      data:COMPANIES.map(function(c){ return vehicles.filter(function(v){ return v.company===c; }).length; })
+    }]
+  });
+}
+
+/* ---------- 视图：后台 · 商家管理 ---------- */
+function viewMerchants(){
+  var rows = merchants.map(function(m){
+    var cnt = vehicles.filter(function(v){ return v.company === m.name; }).length;
+    var stCls = m.status === '正常' ? 'ok' : (m.status === '待审核' ? 'warn' : 'off');
+    var acts = '';
+    if(m.status === '待审核'){
+      acts = '<button class="act-btn pri" data-mact="approve" data-mid="'+m.id+'">审核通过</button>'
+           + '<button class="act-btn err" data-mact="reject" data-mid="'+m.id+'">驳回</button>';
+    }else if(m.status === '正常'){
+      acts = '<button class="act-btn err" data-mact="disable" data-mid="'+m.id+'">停用</button>';
+    }else{
+      acts = '<button class="act-btn pri" data-mact="enable" data-mid="'+m.id+'">启用</button>';
+    }
+    return '<div class="trow appr-grid">'
+      + '<div><div style="font-size:13px;">'+m.name+'</div>'
+        + '<div style="font-size:11px;color:var(--muted-2);margin-top:3px;">'+m.remark+'</div></div>'
+      + '<div style="font-size:12.5px;">'+maskName(m.contact)+'</div>'
+      + '<div class="mono" style="color:var(--mark);">'+maskPhone(m.phone)+'</div>'
+      + '<div class="mono" style="color:var(--paper);">'+cnt+' 辆</div>'
+      + '<div><span class="pill '+stCls+'">'+m.status+'</span></div>'
+      + '<div class="mono" style="color:var(--muted-2);">'+m.since+'</div>'
+      + '<div>'+acts+'</div>'
+      + '</div>';
+  }).join('');
+
+  $('#view').innerHTML = ''
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>商家管理</h2>'
+        + '<div class="note">共 <b>'+merchants.length+'</b> 家 · 待审核 <b>'+merchants.filter(function(m){return m.status==='待审核';}).length+'</b> 家</div>'
+      + '</div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead appr-grid"><div>公司</div><div>联系人</div><div>联系电话</div><div>车辆</div><div>状态</div><div>入驻</div><div>操作</div></div>'
+        + rows
+      + '</div>'
+    + '</div>'
+    + '<div class="panel" style="margin-top:16px;">'
+      + '<div class="panel-head"><h3>审核口径</h3><div class="note">说明</div></div>'
+      + '<div style="font-size:12.5px;color:var(--muted);line-height:2;">'
+        + '商家注册后进入「待审核」，平台核验营业执照与承运资质后通过；通过的商家账号才能登录商家工作台。<br>'
+        + '停用后该商家账号立即失效，名下车辆不再计入平台在线统计，历史数据保留可查。'
+      + '</div>'
+    + '</div>';
+}
+
+/* ---------- 视图：后台 · 账号管理 ---------- */
+var ROLE_TEXT = {personal:'个人用户', merchant:'商家用户', admin:'平台管理员'};
+function viewAccounts(){
+  var rows = accounts.map(function(a){
+    var bind = a.role === 'merchant' ? a.company
+      : (a.role === 'admin' ? '平台'
+      : (a.vids && a.vids.length ? a.vids.map(function(id){
+          var v = vehicles.filter(function(x){ return x.id === id; })[0];
+          return v ? v.plate : id;
+        }).join('、') : '未绑定车辆'));
+    var set = (a.role === 'merchant') ? merchantState(a.company) : a.status;
+    var stCls = set === '正常' ? 'ok' : (set === '待审核' ? 'warn' : 'off');
+    var acts = (a.role === 'admin')
+      ? '<span style="font-size:11.5px;color:var(--muted-2);">平台内置</span>'
+      : (set === '正常'
+          ? '<button class="act-btn err" data-aact="disable" data-aid="'+a.id+'">停用</button>'
+          : '<button class="act-btn pri" data-aact="enable" data-aid="'+a.id+'">启用</button>');
+    return '<div class="trow acc-grid">'
+      + '<div class="mono" style="color:var(--paper);">'+a.user+'</div>'
+      + '<div style="font-size:12.5px;">'+((a.role === 'personal') ? maskName(a.name) : a.name)+'</div>'
+      + '<div style="font-size:12px;color:var(--muted);">'+ROLE_TEXT[a.role]+'</div>'
+      + '<div style="font-size:12px;color:var(--muted);">'+bind+'</div>'
+      + '<div><span class="pill '+stCls+'">'+set+'</span></div>'
+      + '<div class="mono" style="color:var(--muted-2);font-size:12px;">'+(maskPhone(a.phone)||'—')+'</div>'
+      + '<div>'+acts+'</div>'
+      + '</div>';
+  }).join('');
+
+  $('#view').innerHTML = ''
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>账号管理</h2>'
+        + '<div class="note">共 <b>'+accounts.length+'</b> 个账号 · 个人 '+accounts.filter(function(a){return a.role==='personal';}).length
+        + ' · 商家 '+accounts.filter(function(a){return a.role==='merchant';}).length+'</div></div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead acc-grid"><div>登录账号</div><div>姓名</div><div>角色</div><div>绑定对象</div><div>状态</div><div>手机号</div><div>操作</div></div>'
+        + rows
+      + '</div>'
+    + '</div>';
+}
+
+/* ---------- 视图：后台 · 阈值模板 ---------- */
+function viewThresholds(){
+  var t = state.thresholds;
+  var items = [
+    ['胎压下限', t.lowP, 'bar', '低于此值判定为胎压过低（危险）'],
+    ['胎压上限', t.highP, 'bar', '高于此值判定为胎压过高（危险）'],
+    ['胎温上限', t.highT, '℃', '超过即判定胎温过高（危险）'],
+    ['地表温度上限', t.earthT, '℃', '超过给出地表高温提示'],
+    ['当地气压下限', t.airLow, 'kPa', '低于此值提示气压异常'],
+    ['当地气压上限', t.airHigh, 'kPa', '高于此值提示气压异常']
+  ].map(function(i){
+    return '<div class="trow" style="display:grid;grid-template-columns:1.1fr 120px 70px 2fr;gap:14px;align-items:center;">'
+      + '<div style="font-size:13px;">'+i[0]+'</div>'
+      + '<div class="mono" style="font-size:16px;color:var(--paper);">'+i[1]+'</div>'
+      + '<div style="font-size:11.5px;color:var(--muted-2);">'+i[2]+'</div>'
+      + '<div style="font-size:11.5px;color:var(--muted-2);">'+i[3]+'</div>'
+      + '</div>';
+  }).join('');
+
+  $('#view').innerHTML = ''
+    + '<div class="panel">'
+      + '<div class="panel-head"><h2>阈值模板</h2>'
+        + '<div class="note">平台默认口径</div>'
+        + '<div style="margin-left:14px;"><button class="ghost" id="thBtn2">调整默认阈值</button></div></div>'
+      + '<div class="table-wrap">'
+        + '<div class="thead" style="display:grid;grid-template-columns:1.1fr 120px 70px 2fr;gap:14px;">'
+          + '<div>指标</div><div>阈值</div><div>单位</div><div>判定说明</div></div>'
+        + items
+      + '</div>'
+    + '</div>'
+    + '<div class="panel" style="margin-top:16px;">'
+      + '<div class="panel-head"><h3>下发规则</h3></div>'
+      + '<div style="font-size:12.5px;color:var(--muted);line-height:2;">'
+        + '平台阈值作为默认口径，新接入的商家与个人账号继承当前值；<br>'
+        + '个人用户与商家可在自己工作台的「报警阈值」中调整本账号口径，互不影响平台默认值。'
+      + '</div>'
+    + '</div>';
+}
+
+/* =========================================================
+   6. 路由
+   ========================================================= */
+var TITLES = {
+  overview:'总览监控', vehicle:'车辆详情', alarms:'报警中心', fleet:'车队档案', report:'历史报表',
+  mycars:'我的车辆', admin:'平台总览', merchants:'商家管理', adminAlarms:'全局报警',
+  accounts:'账号管理', thresholds:'阈值模板'
+};
+
+/* 导航图标 */
+var NI = {
+  grid:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>',
+  alarm:'<svg viewBox="0 0 24 24"><path d="M12 3 L22 20 H2 Z"></path><line x1="12" y1="9" x2="12" y2="14"></line><circle cx="12" cy="17" r=".6"></circle></svg>',
+  car:'<svg viewBox="0 0 24 24"><rect x="2" y="7" width="13" height="10" rx="1"></rect><path d="M15 10 h4 l3 3 v4 h-7"></path><circle cx="7" cy="18.5" r="1.8"></circle><circle cx="18" cy="18.5" r="1.8"></circle></svg>',
+  doc:'<svg viewBox="0 0 24 24"><path d="M5 3 h14 v18 h-14 z"></path><line x1="9" y1="8" x2="15" y2="8"></line><line x1="9" y1="12" x2="15" y2="12"></line><line x1="9" y1="16" x2="13" y2="16"></line></svg>',
+  shop:'<svg viewBox="0 0 24 24"><path d="M3 9 h18 l-1.5 -5 h-15 z"></path><path d="M5 9 v11 h14 v-11"></path><line x1="9" y1="20" x2="9" y2="13"></line><line x1="13" y1="20" x2="13" y2="15"></line></svg>',
+  user:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"></circle><path d="M4.5 21 c0-4.2 3.4-6.4 7.5-6.4 s7.5 2.2 7.5 6.4"></path></svg>',
+  gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"></circle><path d="M12 2.5 v3 M12 18.5 v3 M2.5 12 h3 M18.5 12 h3 M5.2 5.2 l2.1 2.1 M16.7 16.7 l2.1 2.1 M18.8 5.2 l-2.1 2.1 M7.3 16.7 l-2.1 2.1"></path></svg>'
+};
+
+var ROLE_NAV = {
+  personal:[
+    {r:'mycars', t:'我的车辆', i:'car'},
+    {r:'alarms', t:'我的报警', i:'alarm'}
+  ],
+  merchant:[
+    {r:'overview', t:'总览监控', i:'grid'},
+    {r:'alarms',   t:'报警中心', i:'alarm'},
+    {r:'fleet',    t:'车队档案', i:'car'},
+    {r:'report',   t:'历史报表', i:'doc'}
+  ],
+  admin:[
+    {r:'admin',       t:'平台总览', i:'grid'},
+    {r:'merchants',   t:'商家管理', i:'shop'},
+    {r:'adminAlarms', t:'全局报警', i:'alarm'},
+    {r:'accounts',    t:'账号管理', i:'user'},
+    {r:'thresholds',  t:'阈值模板', i:'gear'}
+  ]
+};
+
+var ROLE_ROUTES = {
+  personal:['mycars','alarms','vehicle'],
+  merchant:['overview','alarms','fleet','report','vehicle'],
+  admin:['admin','merchants','adminAlarms','accounts','thresholds','vehicle']
+};
+var DEFAULT_ROUTE = {personal:'mycars', merchant:'overview', admin:'admin'};
+
+function renderNav(){
+  if(!session) return;
+  var items = ROLE_NAV[session.role] || [];
+  $('#nav').innerHTML = items.map(function(it){
+    var badge = (it.r === 'alarms' || it.r === 'adminAlarms')
+      ? '<span class="badge" id="navAlarm">0</span>' : '';
+    return '<a href="#'+it.r+'" data-r="'+it.r+'">'+(NI[it.i]||'')+it.t+badge+'</a>';
+  }).join('');
+}
+
+function applyRoleUI(){
+  if(!session) return;
+  var role = session.role;
+  $('#companyWrap').style.display = (role === 'admin') ? '' : 'none';
+  if(role === 'admin'){
+    var sel = $('#companyFilter');
+    var cur = state.company;
+    sel.innerHTML = '<option value="all">全部公司</option>'
+      + merchants.map(function(m){ return '<option value="'+m.name+'">'+m.name+'</option>'; }).join('');
+    sel.value = merchants.some(function(m){ return m.name === cur; }) ? cur : 'all';
+    if(sel.value === 'all') state.company = 'all';
+  }
+  var displayName = (role === 'merchant') ? (session.company || session.name)
+                  : (role === 'admin') ? session.name
+                  : maskName(session.name);
+  $('#railRole').textContent = ROLE_TEXT[role] + ' · ' + displayName;
+  var initial = (displayName || '？').slice(0,1);
+  $('#whoBox').innerHTML = '<div class="avatar">'+initial+'</div>'
+    + '<div><div class="nm">'+displayName+'</div>'
+    + '<div class="rl">'+ROLE_TEXT[role]+(role === 'merchant' && session.company ? '' : (session.company ? ' · '+session.company : ''))+'</div></div>'
+    + '<button class="out" id="logoutBtn">退出</button>';
+}
+
+function parseHash(){
+  var raw = location.hash.replace(/^#/,'') || '';
+  var parts = raw.split('?');
+  var params = new URLSearchParams(parts[1] || '');
+  return { route: parts[0] || '', params: params };
+}
+
+function render(){
+  try{ renderCore(); }
+  catch(err){ console.error('[render]', err); }
+}
+function renderCore(){
+  var p = parseHash();
+  var route = p.route;
+
+  if(!session){ renderAuth(); return; }
+
+  document.body.classList.add('authed');
+  renderNav();
+  applyRoleUI();
+
+  if(!route) route = DEFAULT_ROUTE[session.role];
+  var allowed = ROLE_ROUTES[session.role] || [];
+  if(allowed.indexOf(route) < 0){
+    var target = DEFAULT_ROUTE[session.role];
+    if(location.hash !== '#'+target){ location.hash = '#'+target; return; }
+    route = target;
+  }
+
+  if(route === 'vehicle'){
+    state.vehicleId = p.params.get('id') || state.vehicleId;
+  }else if(route === 'alarms' || route === 'adminAlarms'){
+    var lv = p.params.get('level');
+    if(lv) state.alarmFilter = lv;
+  }
+  state.route = route;
+
+  disposeCharts();
+  var title = TITLES[route] || '总览监控';
+  if(route === 'alarms' && session.role === 'personal') title = '我的报警';
+  $('#pageTitle').textContent = title;
+
+  $$('#nav a').forEach(function(a){
+    a.classList.toggle('active', a.getAttribute('data-r') === route);
+  });
+
+  if(route === 'vehicle') viewVehicle();
+  else if(route === 'alarms' || route === 'adminAlarms') viewAlarms();
+  else if(route === 'report') viewReport();
+  else if(route === 'fleet') viewFleet();
+  else if(route === 'mycars') viewMyCars();
+  else if(route === 'admin') viewAdmin();
+  else if(route === 'merchants') viewMerchants();
+  else if(route === 'accounts') viewAccounts();
+  else if(route === 'thresholds') viewThresholds();
+  else viewOverview();
+
+  renderAlarmCountBadge();
+}
+
+/* =========================================================
+   7. 实时刷新
+   ========================================================= */
+/* =========================================================
+   7.5 数据源层：本地模拟引擎 / 真实接口 双轨
+   ---------------------------------------------------------
+   默认走本地模拟引擎，只有显式给出后端地址才切到真实接口。
+   地址栏参数：
+     ?api=http://127.0.0.1:8000   切换到真实数据源
+     ?token=<JWT>                 附带鉴权令牌
+     ?interval=10                 轮询间隔（秒），最小 3
+     ?demo=1                      强制回到模拟引擎
+   也可以点顶栏「模拟数据 / 实时」徽标随时切换，无需改文件。
+   接口约定：GET {base}/api/v1/vehicles/live → 车辆实时数组
+   ========================================================= */
+var DS_KEY = 'tpms.datasource.v1';
+var DS = {
+  mode:'sim', base:'', token:'', interval:10, pollMs:10000,
+  lastOk:null, lastErr:'', okCount:0, failCount:0, unmatched:0,
+  inflight:false, timer:null, stream:null
+};
+
+(function initDS(){
+  var q = null;
+  try{ q = new URLSearchParams(location.search); }catch(e){}
+  var get = function(k){ return (q && q.get) ? q.get(k) : null; };
+  var saved = lsRead(DS_KEY, null) || {};
+  var qApi = get('api'), qDemo = get('demo'), qTok = get('token'), qItv = get('interval');
+
+  var base = String(qApi || saved.base || '').replace(/\/+$/, '');
+  if(qDemo === '1') base = '';
+  DS.base = base;
+  DS.token = qTok || saved.token || '';
+  DS.interval = Math.max(3, Number(qItv || saved.interval || 10) || 10);
+  DS.pollMs = DS.interval * 1000;
+  DS.mode = DS.base ? 'api' : 'sim';
+
+  if(qApi || qDemo === '1' || qTok || qItv){
+    lsWrite(DS_KEY, { base:DS.base, token:DS.token, interval:DS.interval });
+  }
+})();
+
+function dsAgo(sec){
+  if(sec < 60) return sec + ' 秒';
+  if(sec < 3600) return Math.round(sec/60) + ' 分钟';
+  return Math.round(sec/3600) + ' 小时';
+}
+
+/* 顶栏徽标 + 页脚来源：把「这是真数据还是演示数据」始终摆在明面上 */
+function renderDSBadge(){
+  var el = $('#dsBadge'), foot = $('#footSrc');
+  if(DS.mode === 'sim'){
+    if(el){
+      el.textContent = '模拟数据';
+      el.className = 'tag-sim';
+      el.title = '演示数据由本地引擎生成，非真实传感器数据。点击可填入后端地址切换真实数据源。';
+    }
+    if(foot) foot.textContent = '页面数据由本地模拟引擎生成，用于界面与交互演示';
+    return;
+  }
+  var age = DS.lastOk ? Math.round((Date.now() - DS.lastOk.getTime())/1000) : null;
+  var txt, cls, tip;
+  if(DS.lastErr){
+    txt = '数据源异常'; cls = 'err'; tip = DS.lastErr;
+  }else if(age === null){
+    txt = '正在连接…'; cls = 'wait'; tip = '已配置 ' + DS.base + '，等待首次响应';
+  }else if(age > DS.interval * 3){
+    txt = '离线 ' + dsAgo(age); cls = 'err';
+    tip = '超过 ' + (DS.interval * 3) + ' 秒未收到新数据，网关或服务器可能已离线';
+  }else{
+    txt = '实时 · ' + dsAgo(age) + '前'; cls = 'live';
+    tip = '数据源 ' + DS.base + '｜已接收 ' + DS.okCount + ' 次' +
+          (DS.unmatched ? '｜未匹配车辆 ' + DS.unmatched + ' 台' : '');
+  }
+  if(el){ el.textContent = txt; el.className = 'tag-sim ' + cls; el.title = tip; }
+  if(foot){
+    foot.textContent = '数据来源：' + DS.base +
+      (DS.lastErr ? '　最近错误：' + DS.lastErr : '');
+  }
+}
+
+/* 接口告警描述落成一条真实报警，按「车 + 轮位 + 未处理」去重，避免每轮刷屏 */
+function dsRaiseAlarm(v, p){
+  var pos = p.alarm_pos || '';
+  var dup = alarms.some(function(a){
+    return a.vid === v.id && a.wheel === pos && a.status === '待处理';
+  });
+  if(dup) return;
+  alarms.unshift({
+    id:'A' + (++alarmSeq), vid:v.id, plate:v.plate, company:v.company,
+    type: p.alarm_type || '胎压异常', level:'危险', wheel: pos || '—',
+    pressure: (typeof p.alarm_press_kpa === 'number') ? (p.alarm_press_kpa/100).toFixed(2) + ' bar' : null,
+    temp: (typeof p.alarm_temp_c === 'number') ? p.alarm_temp_c.toFixed(1) + ' ℃' : null,
+    note: String(p.alarm), ts:new Date(), status:'待处理'
+  });
+  if(alarmTrend && alarmTrend.danger){
+    alarmTrend.danger[23] = (alarmTrend.danger[23] || 0) + 1;
+  }
+}
+
+/* 把接口返回的一条记录写进本地已有的车对象：只换数据，不动渲染 */
+function dsApplyLive(p){
+  if(!p || !p.vid) return false;
+  var v = vehicles.filter(function(x){ return x.id === p.vid || x.plate === p.vid; })[0];
+  if(!v){ DS.unmatched++; return false; }
+
+  var online = (typeof p.online === 'boolean') ? p.online : true;
+
+  if(Array.isArray(p.sensors) && v.wheels.length){
+    p.sensors.forEach(function(s, i){
+      var w = v.wheels[i];
+      if(!w) return;
+      if(s.pos) w.pos = String(s.pos);
+      if(typeof s.press_kpa === 'number' && isFinite(s.press_kpa)){
+        w.p = clamp(s.press_kpa / 100, 0, 20);          /* kPa → bar，界面内部单位是 bar */
+      }
+      if(typeof s.temp_c === 'number' && isFinite(s.temp_c)){
+        w.t = clamp(s.temp_c, -40, 150);
+      }
+      if(typeof s.batt === 'number') w.batt = s.batt;
+      w.online = online && !(s.st === 'lost' || s.st === 'offline' || s.st === 'fault');
+    });
+
+    /* 首次拿到真实数据：把趋势铺成一条平线，之后由真实采样推动 */
+    if(!v._apiInit){
+      v._apiInit = true;
+      v.pTrend = v.wheels.map(function(w){
+        var a = []; for(var i=0;i<24;i++) a.push(Number(w.p.toFixed(2))); return a;
+      });
+      v.tTrend = v.wheels.map(function(w){
+        var a = []; for(var i=0;i<24;i++) a.push(Number(w.t.toFixed(1))); return a;
+      });
+    }
+
+    v.wheels.forEach(function(w, k){
+      if(!v.pTrend[k]) v.pTrend[k] = [];
+      if(!v.tTrend[k]) v.tTrend[k] = [];
+      v.pTrend[k].push(Number(w.p.toFixed(2)));
+      v.tTrend[k].push(Number(w.t.toFixed(1)));
+      while(v.pTrend[k].length > 24) v.pTrend[k].shift();
+      while(v.tTrend[k].length > 24) v.tTrend[k].shift();
+    });
+  }
+
+  if(typeof p.odo_km === 'number' && isFinite(p.odo_km)) v.km = p.odo_km;
+  if(typeof p.speed === 'number' && isFinite(p.speed)) v.speed = p.speed;
+  v.link = online;
+  v.updated = p.ts ? new Date(p.ts) : new Date();
+  if(p.alarm) dsRaiseAlarm(v, p);
+  return true;
+}
+
+function dsPoll(){
+  if(DS.mode !== 'api' || DS.inflight) return;
+  DS.inflight = true;
+
+  var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  var to = ctrl ? setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 6000) : null;
+  var headers = {};
+  if(DS.token) headers['Authorization'] = 'Bearer ' + DS.token;
+
+  fetch(DS.base + '/api/v1/vehicles/live', {
+    method:'GET', headers:headers, cache:'no-store',
+    signal: ctrl ? ctrl.signal : undefined
+  })
+  .then(function(r){
+    if(!r.ok){
+      var hint = r.status === 401 ? '鉴权失败，请检查 token'
+               : r.status === 404 ? '接口路径不存在，检查 /api/v1/vehicles/live'
+               : r.status >= 500 ? '服务端错误'
+               : '';
+      throw new Error('HTTP ' + r.status + (hint ? ' · ' + hint : ''));
+    }
+    return r.json();
+  })
+  .then(function(data){
+    var list = Array.isArray(data) ? data
+             : (data && Array.isArray(data.vehicles) ? data.vehicles : [data]);
+    var hit = 0;
+    list.forEach(function(p){ if(dsApplyLive(p)) hit++; });
+    DS.okCount++;
+    DS.failCount = 0;
+    DS.lastOk = new Date();
+    DS.lastErr = (list.length && !hit)
+      ? ('接口返回 ' + list.length + ' 条，但 vid 与本地车辆均不匹配（本地示例 vid 形如 V1）')
+      : '';
+  })
+  .catch(function(e){
+    DS.failCount++;
+    if(e && e.name === 'AbortError'){
+      DS.lastErr = '请求超时（6 秒）：检查网关是否在线、服务器是否可达';
+    }else{
+      DS.lastErr = '无法访问 ' + DS.base + '（' + ((e && e.message) || '网络错误') +
+        '）· 常见原因：跨域未放行、服务未启动、file:// 直接打开被浏览器禁止跨域';
+    }
+  })
+  .finally(function(){
+    DS.inflight = false;
+    if(to) clearTimeout(to);
+    renderDSBadge();
+    if(session) tick();          /* 新数据到手就顺势重画一次 */
+  });
+}
+
+function dsStart(){
+  renderDSBadge();
+  if(DS.stream){ try{ DS.stream.close(); }catch(e){} DS.stream = null; }
+  if(DS.mode !== 'api') return;
+  if(DS.timer){ clearInterval(DS.timer); DS.timer = null; }
+  dsPoll();
+  DS.timer = setInterval(dsPoll, DS.pollMs);
+  /* SSE 实时推送：每 1 秒由服务端主动推一次，页面无需等 10 秒轮询 */
+  try{
+    if(typeof EventSource === 'function'){
+      DS.stream = new EventSource(DS.base + '/api/v1/stream');
+      DS.stream.onmessage = function(e){
+        try{
+          var data = JSON.parse(e.data);
+          var list = Array.isArray(data) ? data : (data && Array.isArray(data.vehicles) ? data.vehicles : [data]);
+          list.forEach(function(p){ dsApplyLive(p); });
+          DS.lastOk = new Date(); DS.lastErr = ''; DS.okCount++;
+          renderDSBadge();
+          if(session) tick();
+        }catch(err){}
+      };
+      DS.stream.onerror = function(){ /* EventSource 自动重连；10秒轮询仍兜底 */ };
+    }
+  }catch(e){}
+}
+
+/* 点顶栏徽标：运行时切换数据源，不用改文件 */
+document.addEventListener('click', function(e){
+  var badge = (e.target && e.target.closest) ? e.target.closest('#dsBadge') : null;
+  if(!badge) return;
+  var input;
+  try{
+    input = prompt('后端地址（留空 = 回到本地模拟数据）\n例如 http://127.0.0.1:8000', DS.base || '');
+  }catch(err){ return; }
+  if(input === null) return;
+
+  var base = String(input).trim().replace(/\/+$/, '');
+  DS.base = base;
+  DS.mode = base ? 'api' : 'sim';
+  DS.lastOk = null; DS.lastErr = ''; DS.okCount = 0; DS.failCount = 0; DS.unmatched = 0;
+  lsWrite(DS_KEY, { base:DS.base, token:DS.token, interval:DS.interval });
+  if(DS.timer){ clearInterval(DS.timer); DS.timer = null; }
+  dsStart();
+  tick();
+  renderDSBadge();
+});
+
+function tick(){
+  try{ tickCore(); }
+  catch(err){ console.error('[tick]', err); }
+}
+function tickCore(){
+  if(!session) return;
+  var up0 = $('#updLabel');
+  if(!state.live){
+    if(up0){ up0.textContent = '已暂停 · 点击恢复'; up0.className = 'paused'; }
+    return;
+  }
+  if(up0) up0.className = '';
+  var th = state.thresholds;
+
+  /* 真实数据源下不做随机游走：所有数值来自网关上报 */
+  if(DS.mode === 'sim') vehicles.forEach(function(v){
+    if(!v.link) return;
+    var r = v.route;
+    v.speed = clamp(v.speed + rnd(-2.8,2.8), 42, 102);
+    v.earth = clamp(v.earth + rnd(-0.5,0.5), r.earth - 2, r.earth + 2);
+    v.air = clamp(v.air + rnd(-0.18,0.18), r.air - 1, r.air + 1);
+    /* 里程按车速累计：km/h × 本次刷新时长(h) */
+    v.km += v.speed * (TICK_MS / 3600000);
+
+    v.wheels.forEach(function(w, k){
+      w.p = w.p + rnd(-0.032, 0.032) + (w.baseP - w.p) * 0.05;
+      w.t = w.t + rnd(-0.45, 0.45) + (w.baseT - w.t) * 0.05;
+      w.p = clamp(w.p, 5.2, 12.4);
+      w.t = clamp(w.t, 18, 96);
+      v.pTrend[k].shift(); v.pTrend[k].push(Number(w.p.toFixed(2)));
+      v.tTrend[k].shift(); v.tTrend[k].push(Number(w.t.toFixed(1)));
+    });
+    v.updated = new Date();
+  });
+
+  /* 偶发新报警（仅模拟模式；真实模式的报警来自接口 alarm 字段） */
+  if(DS.mode === 'sim' && Math.random() < 0.09){
+    var cand = vehicles.filter(function(v){ return v.link; });
+    var v = cand[Math.floor(Math.random()*cand.length)];
+    var k = Math.floor(Math.random()*v.wheels.length);
+    var w = v.wheels[k];
+    var lvl = wheelLevel(w, th);
+    if(lvl >= 2){
+      var type = w.p > th.highP ? '胎压过高' : (w.p < th.lowP ? '胎压过低' : '胎温过高');
+      var pressure = (w.p > th.highP || w.p < th.lowP) ? fixed(w.p)+' bar' : null;
+      var temp = (w.p > th.highP || w.p < th.lowP) ? null : fixed(w.t,1)+' ℃';
+      alarms.unshift({
+        id:'A'+(++alarmSeq), vid:v.id, plate:v.plate, company:v.company,
+        type:type, level:'危险', wheel:w.pos, pressure:pressure, temp:temp, note:'',
+        ts:new Date(), status:'待处理'
+      });
+      alarmTrend.danger[23] = (alarmTrend.danger[23]||0) + 1;
+    }
+  }
+
+  /* 局部更新 */
+  if(state.route === 'overview'){
+    renderKPI();
+    renderVehicleRows();
+    if(charts.chartTrend) charts.chartTrend.setOption({series:[
+      {data:alarmTrend.danger},{data:alarmTrend.warn},{data:alarmTrend.info}
+    ]});
+    if(charts.chartTypes) charts.chartTypes.setOption(typeOption(), true);
+  }else if(state.route === 'vehicle'){
+    var vp = vehicles.filter(function(x){ return x.id === state.vehicleId; })[0];
+    if(vp){
+      var bw = $('#bigWheels');
+      if(bw) bw.innerHTML = vp.wheels.map(function(w){
+        w.brand = vp.brand; w.spec = vp.spec; w.age = vp.age;
+        return bigWheelHTML(w, th);
+      }).join('');
+      var ms = $('#mSpeed'); if(ms) ms.innerHTML = fixed(vp.speed,0)+'<small>km/h</small>';
+      var mk = $('#mKm'); if(mk) mk.innerHTML = Math.round(vp.km)+'<small>km</small>';
+      var me = $('#mEarth'); if(me) me.innerHTML = fixed(vp.earth,1)+'<small>℃</small>';
+      var ma = $('#mAir'); if(ma) ma.innerHTML = fixed(vp.air,1)+'<small>kPa</small>';
+      var mr = $('#mRoad'); if(mr) mr.textContent = vp.route.name;
+      if(charts.chartP) charts.chartP.setOption({series:vp.wheels.map(function(w,k){
+        return {data:vp.pTrend[k]};
+      })});
+      if(charts.chartT) charts.chartT.setOption({series:vp.wheels.map(function(w,k){
+        return {data:vp.tTrend[k]};
+      })});
+    }
+  }else if(state.route === 'alarms' || state.route === 'report'){
+    renderAlarmRows();
+  }else if(state.route === 'mycars'){
+    viewMyCars();
+  }else if(state.route === 'adminAlarms'){
+    renderAlarmRows();
+  }
+  renderAlarmCountBadge();
+  var now = new Date();
+  var up = $('#updLabel');
+  if(up){
+    if(DS.mode === 'api'){
+      if(!DS.lastOk){
+        up.textContent = '等待首次数据';
+      }else{
+        var ageS = Math.round((now - DS.lastOk.getTime()) / 1000);
+        up.textContent = '数据 ' + hhmmss(DS.lastOk) + ' · ' +
+          (ageS > DS.interval * 3 ? '已离线 ' + dsAgo(ageS) : ageS + 's 前');
+      }
+    }else{
+      up.textContent = '更新 ' + hhmmss(now);
+    }
+  }
+  var ft = $('#footTime');
+  if(ft) ft.textContent = '最后刷新 ' + hhmmss(now);
+  renderDSBadge();
+}
+
+/* =========================================================
+   8. 登录 / 注册 / 会话
+   ========================================================= */
+var authRole = 'personal';
+
+var DEMO = {
+  personal:{ user:'13881234520', pwd:'123456',
+    text:'个人演示账号 <b>13881234520</b> / 123456　张建国 · 已绑 1 台车' },
+  merchant:{ user:'shutong', pwd:'123456',
+    text:'商家演示账号 <b>shutong</b> / 123456　蜀通物流' },
+  admin:{ user:'admin', pwd:'admin888',
+    text:'后台演示账号 <b>admin</b> / admin888　平台运营' }
+};
+var TAB_TEXT = {
+  personal:{ title:'个人用户登录', tip:'用手机号登录，查看绑定在你名下的车辆。' },
+  merchant:{ title:'商家用户登录', tip:'物流公司账号登录，管理本公司车队、司机与报表。' },
+  admin:{ title:'平台后台登录', tip:'平台运营账号登录，审核商家、治理账号、制定阈值。' }
+};
+
+function authTab(role){
+  authRole = role;
+  $$('#authTabs button').forEach(function(b){
+    b.classList.toggle('on', b.getAttribute('data-tab') === role);
+  });
+  $('#loginTitle').textContent = TAB_TEXT[role].title;
+  $('#loginTip').textContent = TAB_TEXT[role].tip;
+  $('#loginErr').style.display = 'none';
+  $('#loginOk').style.display = 'none';
+  $('#demoBox').innerHTML = DEMO[role].text
+    + '<button class="fill" data-fill="'+role+'">一键填入</button>';
+}
+function showErr(sel, msg){
+  var box = $(sel);
+  box.textContent = msg;
+  box.style.display = 'block';
+}
+function renderAuth(){
+  document.body.classList.remove('authed');
+  authTab('personal');
+}
+function enterApp(){
+  document.body.classList.add('authed');
+  state.company = 'all';
+  if(session.role === 'personal') ensureMyCars(session.id);
+  var target = DEFAULT_ROUTE[session.role];
+  if(location.hash !== '#' + target){
+    location.hash = '#' + target;
+  }else{
+    render();
+  }
+  tick();
+  dsStart();
+}
+function doLogout(){
+  session = null;
+  try{ localStorage.removeItem(SESSION_KEY); }catch(e){}
+  state.company = 'all';
+  state.vehicleId = null;
+  disposeCharts();
+  $('#view').innerHTML = '';
+  $('#whoBox').innerHTML = '';
+  try{ history.replaceState(null, '', location.pathname); }catch(e){ location.hash = ''; }
+  renderAuth();
+}
+
+function doLogin(){
+  $('#loginErr').style.display = 'none';
+  $('#loginOk').style.display = 'none';
+  var u = $('#lgUser').value.trim();
+  var p = $('#lgPwd').value.trim();
+  if(!u || !p){ showErr('#loginErr','请填写账号与密码'); return; }
+  var acc = accounts.filter(function(a){ return a.user === u; })[0];
+  if(!acc){ showErr('#loginErr','账号不存在，请检查后重试或先注册'); return; }
+  if(acc.pwd !== p){ showErr('#loginErr','密码不正确'); return; }
+  if(acc.role !== authRole){
+    showErr('#loginErr','该账号属于「'+ROLE_TEXT[acc.role]+'」，请切换到对应入口登录');
+    return;
+  }
+  if(acc.role === 'merchant'){
+    var st = merchantState(acc.company);
+    if(st === '待审核'){ showErr('#loginErr','该商家正在审核中，审核通过后即可登录'); return; }
+    if(st === '停用'){ showErr('#loginErr','该商家账号已被停用，请联系平台运营'); return; }
+  }else if(acc.status !== '正常'){
+    showErr('#loginErr','该账号已被停用，请联系平台运营'); return;
+  }
+  session = makeSession(acc);
+  lsWrite(SESSION_KEY, session);
+  enterApp();
+}
+
+function doRegister(){
+  $('#regErr').style.display = 'none';
+  $('#regOk').style.display = 'none';
+  var role = $('#rgRole').value;
+  var name = $('#rgName').value.trim();
+  var phone = $('#rgPhone').value.trim();
+  var user = $('#rgUser').value.trim();
+  var pwd = $('#rgPwd').value.trim();
+  var pwd2 = $('#rgPwd2').value.trim();
+  var company = $('#rgCompany').value.trim();
+
+  if(!name || !phone || !user || !pwd){ showErr('#regErr','请把姓名、手机号、登录账号、密码填完整'); return; }
+  if(phone.replace(/\D/g,'').length !== 11){ showErr('#regErr','手机号需为 11 位数字'); return; }
+  if(pwd.length < 6){ showErr('#regErr','密码至少 6 位'); return; }
+  if(pwd !== pwd2){ showErr('#regErr','两次输入的密码不一致'); return; }
+  if(accounts.some(function(a){ return a.user === user; })){ showErr('#regErr','该登录账号已被占用，请换一个'); return; }
+  if(role === 'merchant'){
+    if(!company){ showErr('#regErr','请填写物流公司名称'); return; }
+    if(merchants.some(function(m){ return m.name === company; })){
+      showErr('#regErr','该物流公司已入驻，请联系公司管理员开通子账号'); return;
+    }
+  }
+
+  var id = (role === 'personal' ? 'P' : 'ACC-M') + Date.now().toString(36);
+  var acc = {
+    id:id, role:role, name:name, phone:phone, user:user, pwd:pwd,
+    status: role === 'merchant' ? '待审核' : '正常'
+  };
+  if(role === 'merchant'){
+    acc.company = company;
+    merchants.push({
+      id:'M'+Date.now().toString(36), name:company, contact:name, phone:phone,
+      status:'待审核', since: (new Date().getFullYear()+'-'+pad(new Date().getMonth()+1)+'-'+pad(new Date().getDate())),
+      remark:'线上注册 · 待核验资质'
+    });
+    saveMerchants();
+  }else{
+    acc.vids = [];
+  }
+  accounts.push(acc);
+  saveAccounts();
+
+  if(role === 'personal'){
+    session = makeSession(acc);
+    lsWrite(SESSION_KEY, session);
+    enterApp();
+  }else{
+    $('#regOk').style.display = 'block';
+    $('#regOk').textContent = '提交成功。商家「'+company+'」已进入待审核，平台审核通过后即可用账号 '+user+' 登录。';
+  }
+}
+
+/* 后台动作：商家审核 / 停用 / 启用 */
+function merchantAction(mid, act){
+  var m = merchants.filter(function(x){ return x.id === mid; })[0];
+  if(!m) return;
+  if(act === 'approve') m.status = '正常';
+  else if(act === 'reject' || act === 'disable') m.status = '停用';
+  else if(act === 'enable') m.status = '正常';
+  accounts.forEach(function(a){
+    if(a.role === 'merchant' && a.company === m.name) a.status = m.status;
+  });
+  saveMerchants();
+  saveAccounts();
+  render();
+}
+function accountAction(aid, act){
+  var a = accountById(aid);
+  if(!a || a.role === 'admin') return;
+  var st = (act === 'disable') ? '停用' : '正常';
+  a.status = st;
+  if(a.role === 'merchant'){
+    var m = merchantOf(a.company);
+    if(m){ m.status = st; saveMerchants(); }
+  }
+  saveAccounts();
+  render();
+}
+
+/* 个人版：添加 / 移除车辆 */
+function fillSelect(sel, list, valFn, txtFn){
+  $(sel).innerHTML = list.map(function(x, i){
+    var v = valFn ? valFn(x,i) : x;
+    var t = txtFn ? txtFn(x,i) : x;
+    return '<option value="'+v+'">'+t+'</option>';
+  }).join('');
+}
+function openAddCar(){
+  $('#acErr').style.display = 'none';
+  $('#acPlate').value = '';
+  $('#acTrailer').value = '';
+  $('#acModel').value = '';
+  $('#acDriver').value = session ? session.name : '';
+  $('#acPhone').value = session ? session.phone : '';
+  fillSelect('#acCount', TIRE_COUNT_OPTIONS, null, function(n){ return n + ' 条'; });
+  $('#acCount').value = '6';
+  fillSelect('#acBrand', TIRE_BRANDS, function(b,i){ return i; }, function(b){ return b.name; });
+  $('#acBrand').value = '1';
+  fillSelect('#acSpec', TIRE_BRANDS[1].models);
+  $('#addMask').classList.add('show');
+  $('#acPlate').focus();
+}
+function saveCar(){
+  $('#acErr').style.display = 'none';
+  var plate = $('#acPlate').value.trim();
+  if(!plate){ showErr('#acErr','请填写车牌号'); return; }
+  if(scopedVehicles().some(function(v){ return v.plate === plate; })){
+    showErr('#acErr','该车牌已在你名下，无需重复添加'); return;
+  }
+  var car = {
+    plate: plate,
+    trailer: $('#acTrailer').value.trim() || '—',
+    model: $('#acModel').value.trim() || '重型半挂牵引车',
+    n: parseInt($('#acCount').value, 10),
+    b: parseInt($('#acBrand').value, 10),
+    spec: $('#acSpec').value,
+    driver: $('#acDriver').value.trim() || session.name,
+    phone: $('#acPhone').value.trim() || session.phone,
+    company: '个人车主',
+    r: Math.floor(Math.random()*ROUTES.length),
+    km: Math.round(rnd(60, 500))
+  };
+  saveMyCar(session.id, car);
+  ensureMyCars(session.id);
+  $('#addMask').classList.remove('show');
+  render();
+}
+
+/* =========================================================
+   9. 事件绑定
+   ========================================================= */
+document.addEventListener('click', function(e){
+  var goto = e.target.closest('[data-goto]');
+  if(goto){ location.hash = '#vehicle?id=' + goto.getAttribute('data-goto'); return; }
+  var row = e.target.closest('.trow[data-vid]');
+  if(row && !e.target.closest('[data-ack]') && !e.target.closest('a')){ location.hash = '#vehicle?id=' + row.getAttribute('data-vid'); return; }
+
+  var ack = e.target.closest('[data-ack]');
+  if(ack){
+    var id = ack.getAttribute('data-ack');
+    alarms.forEach(function(a){ if(a.id === id) a.status = '已确认'; });
+    render();
+    return;
+  }
+
+  var f = e.target.closest('[data-filter]');
+  if(f){
+    state.alarmFilter = f.getAttribute('data-filter');
+    location.hash = (session && session.role === 'admin') ? '#adminAlarms' : '#alarms';
+    render();
+    return;
+  }
+
+  /* 登录 / 注册 */
+  var tab = e.target.closest('#authTabs button');
+  if(tab){ authTab(tab.getAttribute('data-tab')); return; }
+
+  var fill = e.target.closest('[data-fill]');
+  if(fill){
+    var r = fill.getAttribute('data-fill');
+    $('#lgUser').value = DEMO[r].user;
+    $('#lgPwd').value = DEMO[r].pwd;
+    $('#loginErr').style.display = 'none';
+    return;
+  }
+
+  if(e.target.closest('#toReg')){
+    $('#loginPane').style.display = 'none';
+    $('#regPane').style.display = 'block';
+    return;
+  }
+  if(e.target.closest('#toLogin')){
+    $('#regPane').style.display = 'none';
+    $('#loginPane').style.display = 'block';
+    return;
+  }
+  if(e.target.closest('#logoutBtn')){ doLogout(); return; }
+
+  /* 个人版车辆 */
+  if(e.target.closest('#addCarBtn')){ openAddCar(); return; }
+  if(e.target.closest('#acCancel')){ $('#addMask').classList.remove('show'); return; }
+  if(e.target.closest('#acSave')){ saveCar(); return; }
+
+  var rm = e.target.closest('[data-removecar]');
+  if(rm){
+    var plate = rm.getAttribute('data-removecar');
+    if(window.confirm('确认移除车辆「'+plate+'」？移除后不再接收该车数据。')){
+      removeMyCar(session.id, plate);
+      render();
+    }
+    return;
+  }
+
+  /* 后台动作 */
+  var mact = e.target.closest('[data-mact]');
+  if(mact){
+    merchantAction(mact.getAttribute('data-mid'), mact.getAttribute('data-mact'));
+    return;
+  }
+  var aact = e.target.closest('[data-aact]');
+  if(aact){
+    accountAction(aact.getAttribute('data-aid'), aact.getAttribute('data-aact'));
+    return;
+  }
+});
+
+/* 登录 / 注册表单提交 */
+document.addEventListener('submit', function(e){
+  if(e.target.id === 'loginForm'){ e.preventDefault(); doLogin(); }
+  if(e.target.id === 'regForm'){ e.preventDefault(); doRegister(); }
+});
+
+/* 添加车辆弹窗：点遮罩关闭 */
+$('#addMask').addEventListener('click', function(e){
+  if(e.target === this) this.classList.remove('show');
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') $('#addMask').classList.remove('show');
+});
+
+/* 注册：切换账号类型时改字段 */
+document.addEventListener('change', function(e){
+  if(e.target.id === 'rgRole'){
+    var isMerchant = e.target.value === 'merchant';
+    $('#rgCoWrap').style.display = isMerchant ? 'block' : 'none';
+    $('#rgNameLb').textContent = isMerchant ? '联系人' : '姓名';
+  }
+  if(e.target.id === 'acBrand'){
+    var bi = parseInt(e.target.value, 10);
+    fillSelect('#acSpec', TIRE_BRANDS[bi].models);
+  }
+});
+
+/* 公司筛选 */
+(function initCompany(){
+  var sel = $('#companyFilter');
+  sel.innerHTML = '<option value="all">全部公司</option>'
+    + COMPANIES.map(function(c){ return '<option value="'+c+'">'+c+'</option>'; }).join('');
+  sel.value = 'all';
+  sel.addEventListener('change', function(){
+    state.company = sel.value;
+    render();
+  });
+})();
+
+/* 实时开关 */
+$('#liveBtn').addEventListener('click', function(){
+  state.live = !state.live;
+  persist();
+  this.classList.toggle('on', state.live);
+  this.classList.toggle('paused', !state.live);
+  $('#liveTxt').textContent = state.live ? '实时刷新 · 开' : '实时刷新已暂停';
+  if(state.live) tick();
+});
+
+/* 阈值弹窗 */
+var mask = $('#mask');
+$('#thBtn').addEventListener('click', function(){
+  var t = state.thresholds;
+  $('#thLow').value = t.lowP;
+  $('#thHigh').value = t.highP;
+  $('#thTemp').value = t.highT;
+  $('#thEarth').value = t.earthT;
+  $('#thAirLow').value = t.airLow;
+  $('#thAirHigh').value = t.airHigh;
+  mask.classList.add('show');
+  $('#thLow').focus();
+});
+$('#thCancel').addEventListener('click', function(){ mask.classList.remove('show'); });
+mask.addEventListener('click', function(e){ if(e.target === mask) mask.classList.remove('show'); });
+$('#thSave').addEventListener('click', function(){
+  var t = state.thresholds;
+  t.lowP = parseFloat($('#thLow').value) || t.lowP;
+  t.highP = parseFloat($('#thHigh').value) || t.highP;
+  t.highT = parseFloat($('#thTemp').value) || t.highT;
+  t.earthT = parseFloat($('#thEarth').value) || t.earthT;
+  t.airLow = parseFloat($('#thAirLow').value) || t.airLow;
+  t.airHigh = parseFloat($('#thAirHigh').value) || t.airHigh;
+  if(t.highP <= t.lowP) t.highP = t.lowP + 1;
+  persist();
+  mask.classList.remove('show');
+  render();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') mask.classList.remove('show');
+});
+
+/* 导出 CSV */
+function exportCSV(list, prefix){
+  var head = ['时间','车牌','物流公司','报警类型','轮位','胎压(bar)','温度(℃)','备注','级别','状态'];
+  var lines = [head.join(',')];
+  list.forEach(function(a){
+    lines.push([
+      hhmmss(a.ts), a.plate, a.company, a.type, a.wheel || '-',
+      a.pressure || '-', a.temp || '-', a.note || '', a.level, a.status
+    ].map(function(x){ return '"'+String(x).replace(/"/g,'""')+'"'; }).join(','));
+  });
+  var csv = '\uFEFF' + lines.join('\r\n');
+  var blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  var d = new Date();
+  a.href = url;
+  a.download = prefix + '_' + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1200);
+}
+document.addEventListener('click', function(e){
+  if(e.target.closest('#exportBtn')){
+    exportCSV(filteredAlarms(), '胎压报警记录');
+    return;
+  }
+  if(e.target.closest('#exportAllBtn')){
+    var list = scopedAlarms().filter(function(a){ return state.company === 'all' || a.company === state.company; });
+    exportCSV(list, '胎压报警全量记录');
+    return;
+  }
+  if(e.target.closest('#thBtn2')){
+    var t = state.thresholds;
+    $('#thLow').value = t.lowP;
+    $('#thHigh').value = t.highP;
+    $('#thTemp').value = t.highT;
+    $('#thEarth').value = t.earthT;
+    $('#thAirLow').value = t.airLow;
+    $('#thAirHigh').value = t.airHigh;
+    $('#mask').classList.add('show');
+  }
+});
+
+/* 时钟 */
+function clockTick(){
+  var d = new Date();
+  $('#clock').textContent = hhmmss(d);
+  var wk = ['日','一','二','三','四','五','六'][d.getDay()];
+  $('#dateLabel').textContent = (d.getMonth()+1)+'月'+d.getDate()+'日 周'+wk;
+}
+clockTick();
+setInterval(clockTick, 1000);
+
+/* 启动 */
+window.addEventListener('hashchange', render);
+
+/* 心跳先于渲染注册：即便图表初始化或某次渲染出错，数据也照常流动 */
+var TICK_MS = 2500;
+var lastTickAt = Date.now();
+setInterval(function(){
+  if(Date.now() - lastTickAt >= TICK_MS){
+    lastTickAt = Date.now();
+    tick();
+  }
+}, 1000);
+
+/* 图表库兜底：cdnjs 不可达时补一个 jsDelivr，同版本同 SRI */
+if(!window.echarts){
+  var alt = document.createElement('script');
+  alt.src = 'https://cdn.jsdelivr.net/npm/echarts@5.6.0/echarts.min.js';
+  alt.integrity = 'sha384-pPi0zxBAoDu6+JXW/C68UZLvBUUtU+7zonhif43rqj7pxsGyqyqzcian2Rj37Rss';
+  alt.crossOrigin = 'anonymous';
+  alt.onload = function(){ render(); };
+  document.head.appendChild(alt);
+}
+
+if(state.live){
+  $('#liveBtn').classList.add('on');
+}else{
+  $('#liveBtn').classList.remove('on');
+  $('#liveBtn').classList.add('paused');
+  $('#liveTxt').textContent = '实时刷新已暂停';
+}
+
+/* 启动：先校验收起的会话，再决定进登录页还是工作台 */
+function initApp(){
+  if(session){
+    if(session.role === 'merchant'){
+      if(merchantState(session.company) !== '正常') session = null;
+    }else if(session.role === 'personal'){
+      var acc = accountById(session.id);
+      if(!acc || acc.status !== '正常') session = null;
+    }
+    if(!session){ try{ localStorage.removeItem(SESSION_KEY); }catch(e){} }
+  }
+  if(!session){ renderAuth(); return; }
+  enterApp();
+}
+initApp();
+</script>
+</body>
+</html>
